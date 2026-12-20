@@ -1,0 +1,31 @@
+Item Class: One Hand Swords
+Rarity: Rare
+You cannot use this item. Its stats will be ignored
+--------
+Storm Hunger
+Broadsword
+--------
+Physical Damage: 16-28 (augmented)
+Elemental Damage: 2-3 (cold), 1-5 (lightning)
+Critical Hit Chance: 5.65% (augmented)
+Attacks per Second: 1.61 (augmented)
+--------
+Requires: Level 6, 8 Str, 9 Dex
+--------
+Item Level: 8
+--------
+{ Fractured Prefix Modifier "Polished" (Tier: 7) — Damage, Physical, Attack }
+Adds 7(6-9) to 16(11-16) Physical Damage
+{ Prefix Modifier "Humming" (Tier: 10) — Damage, Elemental, Lightning, Attack }
+Adds 1 to 5(4-6) Lightning Damage
+{ Prefix Modifier "Frosted" (Tier: 10) — Damage, Elemental, Cold, Attack }
+Adds 2(1-2) to 3(3-4) Cold Damage
+{ Suffix Modifier "of Skill" (Tier: 8) — Attack, Speed }
+7(5-7)% increased Attack Speed
+{ Suffix Modifier "of Menace" (Tier: 6) — Attack, Critical }
+13(10-16)% increased Critical Hit Chance
+{ Suffix Modifier "of Shining" (Tier: 3) — Attack }
++15(10-20) to Accuracy Rating
+5% increased Light Radius
+--------
+Fractured Item

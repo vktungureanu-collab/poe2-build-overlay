@@ -1,0 +1,568 @@
+"""Item parsing, .build loading and evaluation. No GUI, no Windows APIs."""
+import glob
+import json
+import os
+import re
+import shutil
+import sys
+
+APP_NAME = "PoE2BuildOverlay"
+
+
+def _data_dir():
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(base, APP_NAME)
+    return os.path.join(os.path.expanduser("~"), ".poe2-build-overlay")
+
+
+def resource_dir():
+    """Folder holding bundled read-only files (PyInstaller unpack dir or repo root)."""
+    if getattr(sys, "frozen", False):
+        return getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+DATA_DIR = os.environ.get("POE2_OVERLAY_DATA") or _data_dir()
+BUILDS_DIR = os.path.join(DATA_DIR, "builds")
+SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
+EQUIPPED_PATH = os.path.join(DATA_DIR, "equipped.json")
+
+DEFAULT_SETTINGS = {
+    "build": None,
+    "variant": None,
+    "hotkey_toggle": "F6",
+    "hotkey_equip": "F7",
+    "hotkey_next_variant": "F8",
+    "hotkey_collapse": "F9",
+    "collapsed": False,
+    "auto_show_on_copy": True,
+    "opacity": 0.93,
+    "x": 60,
+    "y": 120,
+    "width": 430,
+    "font_size": 10,
+    "auto_act": True,
+    "auto_act_forward_only": True,
+    "client_log_path": "",
+    "watch_downloads": True,
+    "check_updates": True,
+    "skipped_version": "",
+}
+
+TOTAL_RES = "total_ele_res"
+SEPARATOR = "--------"
+
+
+def ensure_data_dir():
+    """Create the user data folder and copy bundled builds in on first run."""
+    os.makedirs(BUILDS_DIR, exist_ok=True)
+    bundled = os.path.join(resource_dir(), "builds")
+    if os.path.isdir(bundled):
+        for name in os.listdir(bundled):
+            src = os.path.join(bundled, name)
+            dst = os.path.join(BUILDS_DIR, name)
+            if os.path.isdir(src) and not os.path.exists(dst):
+                shutil.copytree(src, dst)
+
+# --------------------------------------------------------------------------- #
+#  Slots
+# --------------------------------------------------------------------------- #
+SLOT_LABELS = {
+    "Weapon1": "Set 1 · Main hand",
+    "Offhand1": "Set 1 · Off hand",
+    "Weapon2": "Set 2 · Main hand",
+    "Offhand2": "Set 2 · Off hand",
+    "Weapon3": "Set 3 · Main hand",
+    "Offhand3": "Set 3 · Off hand",
+    "Helm1": "Helmet",
+    "BodyArmour1": "Body armour",
+    "Gloves1": "Gloves",
+    "Boots1": "Boots",
+    "Amulet1": "Amulet",
+    "Belt1": "Belt",
+    "Ring1": "Left ring",
+    "Ring2": "Right ring",
+    "Flask1": "Flask",
+    "Charm1": "Charm",
+}
+
+WEAPON_CLASSES = {
+    "one hand swords", "two hand swords", "one hand maces", "two hand maces",
+    "one hand axes", "two hand axes", "spears", "quarterstaves", "bows",
+    "crossbows", "claws", "daggers", "flails", "sceptres", "wands", "staves",
+    "traps", "talismans",
+}
+OFFHAND_ONLY = {"shields", "bucklers", "foci", "quivers"}
+CLASS_SLOTS = {
+    "helmets": ["Helm1"],
+    "body armours": ["BodyArmour1"],
+    "gloves": ["Gloves1"],
+    "boots": ["Boots1"],
+    "amulets": ["Amulet1"],
+    "belts": ["Belt1"],
+    "rings": ["Ring1", "Ring2"],
+    "life flasks": ["Flask1"],
+    "mana flasks": ["Flask1"],
+    "charms": ["Charm1"],
+}
+WEAPON_SLOTS = ["Weapon1", "Offhand1", "Weapon2", "Offhand2", "Weapon3", "Offhand3"]
+OFFHAND_SLOTS = ["Offhand1", "Offhand2", "Offhand3"]
+
+
+def candidate_inventory_ids(item_class):
+    c = (item_class or "").lower()
+    if c in WEAPON_CLASSES:
+        return WEAPON_SLOTS
+    if c in OFFHAND_ONLY:
+        return OFFHAND_SLOTS
+    return CLASS_SLOTS.get(c, [])
+
+
+# --------------------------------------------------------------------------- #
+#  Stat normalisation (shared by .build requirements and copied items)
+# --------------------------------------------------------------------------- #
+_RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")
+_TAG = re.compile(r"\s*\((implicit|rune|enchant|crafted|desecrated|fractured|augmented|unscalable value)\)\s*$", re.I)
+_NUM = re.compile(r"\d+(?:\.\d+)?")
+_RES = re.compile(r"^\+?(-?\d+(?:\.\d+)?)% to (.+?) Resistances?$", re.I)
+ELEMENTS = ("fire", "cold", "lightning")
+
+
+def clean_line(line):
+    line = line.strip()
+    line = _RANGE.sub("", line)          # "Adds 7(6-9) to 16(11-16)" -> "Adds 7 to 16"
+    while True:
+        new = _TAG.sub("", line)
+        if new == line:
+            break
+        line = new
+    line = re.sub(r" to Attacks$", "", line)   # ring/glove "Adds x to y Physical Damage to Attacks"
+    return line.strip()
+
+
+def stat_key(line):
+    """Returns (key, value) for a mod line. 'Adds X to Y' uses the average."""
+    line = clean_line(line)
+    nums = [float(n) for n in _NUM.findall(line)]
+    key = _NUM.sub("#", line).lower()
+    if not nums:
+        return key, 1.0
+    if key.startswith("adds # to #") and len(nums) >= 2:
+        return key, (nums[0] + nums[1]) / 2.0
+    return key, nums[0]
+
+
+def ele_res_amount(line):
+    """Elemental resistance this line contributes to the total (all ele res x3)."""
+    m = _RES.match(clean_line(line))
+    if not m:
+        return 0.0
+    val = float(m.group(1))
+    what = m.group(2).lower()
+    if "all elemental" in what:
+        return val * 3
+    return val * sum(1 for e in ELEMENTS if e in what)
+
+
+def pretty_key(key):
+    if key == TOTAL_RES:
+        return "Total elemental resistance"
+    s = key.replace("#", "X")
+    return s[:1].upper() + s[1:]
+
+
+# --------------------------------------------------------------------------- #
+#  .build files
+# --------------------------------------------------------------------------- #
+def variant_sort_key(label):
+    l = label.lower()
+    if l.startswith("starter"):
+        return (0, 0)
+    m = re.match(r"act\s*(\d+)", l)
+    if m:
+        return (1, int(m.group(1)))
+    if "endgame" in l:
+        return (3, 0 if "early" in l else 1)
+    return (2, 0)
+
+
+def parse_requirements(mod_lines):
+    reqs, total_res = [], 0.0
+    for raw in mod_lines:
+        line = re.sub(r"^\s*\d+\.\s*", "", raw).strip()
+        if not line:
+            continue
+        res = ele_res_amount(line)
+        if res:
+            total_res += res
+            continue
+        key, val = stat_key(line)
+        if key.startswith("adds # to #"):
+            nums = [float(n) for n in _NUM.findall(clean_line(line))]
+            val = nums[0] if nums else 1.0   # trade-site style: any roll counts at this stage
+        reqs.append({"key": key, "min": val, "text": line})
+    if total_res:
+        reqs.append({"key": TOTAL_RES, "min": total_res,
+                     "text": "+%g%% total elemental resistance" % total_res})
+    return reqs
+
+
+def load_build(folder):
+    variants = []
+    for path in glob.glob(os.path.join(folder, "*.build")):
+        try:
+            with open(path, encoding="utf-8-sig") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        name = data.get("name") or os.path.splitext(os.path.basename(path))[0]
+        label = name.split(" - ")[0].strip() or name
+        slots = []
+        for s in data.get("inventory_slots", []):
+            inv = s.get("inventory_id", "")
+            lines = (s.get("additional_text") or "").split("\n")
+            base = lines[0].strip()
+            slot_id = "%s:%s" % (inv, s.get("slot_x", 0))
+            lab = SLOT_LABELS.get(inv, inv)
+            if inv == "Flask1":
+                lab = "Life flask" if "life" in base.lower() else ("Mana flask" if "mana" in base.lower() else "Flask")
+            if inv == "Charm1" and s.get("slot_x", 0):
+                lab = "Charm %d" % (s.get("slot_x", 0) + 1)
+            slots.append({
+                "id": slot_id, "inv": inv, "label": lab, "base": base,
+                "level": (s.get("level_interval") or [1, 100])[0],
+                "reqs": parse_requirements(lines[1:]),
+            })
+        variants.append({"label": label, "name": name, "slots": slots,
+                         "author": data.get("author", ""), "link": data.get("link", "")})
+    variants.sort(key=lambda v: variant_sort_key(v["label"]))
+
+    # optional stricter targets (e.g. Mobalytics trade-search minimums)
+    ov_path = os.path.join(folder, "overrides.json")
+    if os.path.exists(ov_path):
+        try:
+            with open(ov_path, encoding="utf-8-sig") as fh:
+                overrides = json.load(fh)
+        except (OSError, ValueError):
+            overrides = {}
+        for v in variants:
+            per_slot = overrides.get(v["label"], {})
+            for slot in v["slots"]:
+                targets = per_slot.get(slot["inv"])
+                if not isinstance(targets, dict):
+                    continue
+                for k, m in targets.items():
+                    if k.startswith("_"):
+                        continue
+                    key = k if k == TOTAL_RES else k.lower()
+                    for r in slot["reqs"]:
+                        if r["key"] == key:
+                            r["min"] = float(m)
+                            r["text"] = "%s  (target %g)" % (pretty_key(key), float(m))
+                            break
+                    else:
+                        slot["reqs"].append({"key": key, "min": float(m),
+                                             "text": "%s  (target %g)" % (pretty_key(key), float(m))})
+    return variants
+
+
+def list_builds():
+    ensure_data_dir()
+    if not os.path.isdir(BUILDS_DIR):
+        return []
+    return sorted(d for d in os.listdir(BUILDS_DIR)
+                  if os.path.isdir(os.path.join(BUILDS_DIR, d))
+                  and glob.glob(os.path.join(BUILDS_DIR, d, "*.build")))
+
+
+# --------------------------------------------------------------------------- #
+#  Copied item parsing
+# --------------------------------------------------------------------------- #
+_PROP = re.compile(r"^[A-Z][A-Za-z' ]+: ")
+_PAIR = re.compile(r"(\d+)-(\d+)(?:\s*\((fire|cold|lightning|chaos)\))?", re.I)
+SKIP_LINES = {"corrupted", "fractured item", "unidentified", "mirrored", "sanctified",
+              "split", "unmodifiable", "desecrated item"}
+
+
+def parse_item(text):
+    if not text:
+        return None
+    lines = [l.rstrip("\r") for l in text.replace("\r\n", "\n").split("\n")]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines or not lines[0].startswith("Item Class:"):
+        return None
+    item = {"class": lines[0].split(":", 1)[1].strip(), "rarity": "", "name": "", "base": "",
+            "cannot_use": False, "phys": None, "ele": [], "chaos": None, "crit": None,
+            "aps": None, "ilvl": None, "req_level": None, "stats": {}, "res": 0.0,
+            "mods": [], "raw": text}
+    names, i = [], 1
+    while i < len(lines) and lines[i].strip() != SEPARATOR:
+        l = lines[i].strip()
+        if l.startswith("Rarity:"):
+            item["rarity"] = l.split(":", 1)[1].strip()
+        elif l.lower().startswith("you cannot use this item"):
+            item["cannot_use"] = True
+        elif l:
+            names.append(l)
+        i += 1
+    if not names:
+        # e.g. "You cannot use this item" puts the name block after a separator
+        j = i + 1
+        block = []
+        while j < len(lines) and lines[j].strip() != SEPARATOR:
+            block.append(lines[j].strip())
+            j += 1
+        if block and not any(_PROP.match(b) for b in block) and len(block) <= 3:
+            names = [b for b in block if b]
+            i = j
+    if len(names) >= 2:
+        item["name"], item["base"] = names[0], names[1]
+    elif names:
+        item["name"] = item["base"] = names[0]
+
+    tier = None
+    for raw in lines[i:]:
+        l = raw.strip()
+        if not l or l == SEPARATOR:
+            tier = None
+            continue
+        if l.startswith("{"):
+            m = re.search(r"Tier:\s*(\d+)", l)
+            tier = int(m.group(1)) if m else None
+            continue
+        low = l.lower()
+        if low.startswith("you cannot use this item"):
+            item["cannot_use"] = True
+            continue
+        if low in SKIP_LINES:
+            continue
+        if _PROP.match(l):
+            k, v = l.split(":", 1)
+            k = k.strip().lower()
+            if k == "physical damage":
+                p = _PAIR.search(v)
+                if p:
+                    item["phys"] = (int(p.group(1)), int(p.group(2)))
+            elif k in ("elemental damage", "fire damage", "cold damage", "lightning damage"):
+                for p in _PAIR.finditer(v):
+                    typ = (p.group(3) or k.split()[0]).lower()
+                    item["ele"].append((typ, int(p.group(1)), int(p.group(2))))
+            elif k == "chaos damage":
+                p = _PAIR.search(v)
+                if p:
+                    item["chaos"] = (int(p.group(1)), int(p.group(2)))
+            elif k == "critical hit chance":
+                n = _NUM.search(v)
+                item["crit"] = float(n.group()) if n else None
+            elif k == "attacks per second":
+                n = _NUM.search(v)
+                item["aps"] = float(n.group()) if n else None
+            elif k == "item level":
+                n = _NUM.search(v)
+                item["ilvl"] = int(float(n.group())) if n else None
+            elif k == "requires":
+                m = re.search(r"Level (\d+)", v)
+                if m:
+                    item["req_level"] = int(m.group(1))
+            elif k in ("armour", "evasion rating", "energy shield", "spirit"):
+                n = _NUM.search(v)
+                if n:
+                    item["stats"]["__prop_" + k] = float(n.group())
+            continue
+        # a modifier line
+        item["mods"].append((clean_line(l), tier))
+        res = ele_res_amount(l)
+        if res:
+            item["res"] += res
+        key, val = stat_key(l)
+        item["stats"][key] = item["stats"].get(key, 0.0) + val
+    item["stats"][TOTAL_RES] = item["res"]
+    return item
+
+
+def weapon_dps(item):
+    if not item or not item.get("aps"):
+        return None
+    aps = item["aps"]
+    phys = (sum(item["phys"]) / 2.0 * aps) if item["phys"] else 0.0
+    light = sum((a + b) / 2.0 for t, a, b in item["ele"] if t == "lightning") * aps
+    ele = sum((a + b) / 2.0 for _, a, b in item["ele"]) * aps
+    chaos = (sum(item["chaos"]) / 2.0 * aps) if item["chaos"] else 0.0
+    return {"phys": phys, "ele": ele, "light": light, "chaos": chaos, "total": phys + ele + chaos}
+
+
+# --------------------------------------------------------------------------- #
+#  Evaluation
+# --------------------------------------------------------------------------- #
+HEADLINE = [
+    ("+# to maximum life", "Life"),
+    (TOTAL_RES, "Ele res"),
+    ("+#% to chaos resistance", "Chaos res"),
+    ("+# to armour", "Armour"),
+    ("#% increased movement speed", "Move speed"),
+    ("+# to level of all melee skills", "Melee lvls"),
+    ("#% increased attack speed", "Attack speed"),
+]
+
+
+def item_value(item, key):
+    return item["stats"].get(key, 0.0)
+
+
+def evaluate(item, slot):
+    rows, met, frac = [], 0, 0.0
+    for r in slot["reqs"]:
+        have = item_value(item, r["key"])
+        ok = have >= r["min"] - 1e-9 and have > 0
+        met += ok
+        frac += min(have / r["min"], 1.0) if r["min"] > 0 else (1.0 if have > 0 else 0.0)
+        rows.append((r, have, ok))
+    n = len(slot["reqs"])
+    score = (frac / n * 100.0) if n else 100.0
+    base_ok = bool(slot["base"]) and (
+        item["base"].lower() == slot["base"].lower() or slot["base"].lower() in item["name"].lower())
+    return {"rows": rows, "met": met, "n": n, "score": score, "base_ok": base_ok}
+
+
+def fit_slots(item, variant):
+    """All slots in this variant the item could go in, best first."""
+    ids = candidate_inventory_ids(item["class"])
+    slots = [s for s in variant["slots"] if s["inv"] in ids]
+    if item["class"].lower() in ("life flasks", "mana flasks"):
+        kind = "life" if "life" in item["class"].lower() else "mana"
+        slots = [s for s in slots if kind in s["base"].lower()] or slots
+    out = [(s, evaluate(item, s)) for s in slots]
+    out.sort(key=lambda se: (se[1]["base_ok"], se[1]["met"], se[1]["score"]), reverse=True)
+    return out
+
+
+def verdict(new_eval, new_item, old_item, slot):
+    if old_item is None:
+        s = new_eval["score"]
+        if s >= 99.5:
+            return "Meets every guide target", "good"
+        if s >= 60:
+            return "Partial fit for this slot", "warn"
+        return "Poor fit for this slot", "bad"
+    old_eval = evaluate(old_item, slot)
+    d_score = new_eval["score"] - old_eval["score"]
+    nd, od = weapon_dps(new_item), weapon_dps(old_item)
+    if nd and od and od["total"] > 0:
+        d_dps = (nd["total"] - od["total"]) / od["total"] * 100.0
+        if d_dps > 5 and d_score > -10:
+            return "UPGRADE  (+%.0f%% DPS)" % d_dps, "good"
+        if d_dps < -5 and d_score < 10:
+            return "DOWNGRADE  (%.0f%% DPS)" % d_dps, "bad"
+    if d_score > 3:
+        return "UPGRADE  (guide fit +%.0f)" % d_score, "good"
+    if d_score < -3:
+        return "DOWNGRADE  (guide fit %.0f)" % d_score, "bad"
+    return "SIDEGRADE  (about the same)", "warn"
+
+
+def build_report(item, variant, equipped):
+    """Returns list of (text, tag) lines plus the slot list for equip buttons."""
+    out = []
+    add = lambda t, tag="": out.append((t, tag))
+    title = item["name"] if item["name"] == item["base"] else "%s  (%s)" % (item["name"], item["base"])
+    add(title, "title")
+    sub = "%s · %s" % (item["class"], item["rarity"])
+    if item["req_level"]:
+        sub += " · req lvl %d" % item["req_level"]
+    add(sub, "dim")
+    if item["cannot_use"]:
+        add("⚠ You can't equip this yet (level / attributes)", "warn")
+
+    dps = weapon_dps(item)
+    if dps:
+        add("DPS %.1f   phys %.1f   ele %.1f (light %.1f)   APS %.2f   crit %.2f%%" % (
+            dps["total"], dps["phys"], dps["ele"], dps["light"], item["aps"], item["crit"] or 0), "val")
+
+    fits = fit_slots(item, variant)
+    if not fits:
+        add("", "")
+        add("The %s guide has no slot for %s." % (variant["label"], item["class"]), "dim")
+        return out, []
+
+    best_slot, best_eval = fits[0]
+    add("", "")
+    add("▶ %s   guide base: %s %s   (from lvl %d)" % (
+        best_slot["label"], best_slot["base"], "✓" if best_eval["base_ok"] else "≠",
+        best_slot["level"]), "h")
+    if not best_slot["reqs"]:
+        add("   No stat targets for this slot in %s." % variant["label"], "dim")
+    for r, have, ok in best_eval["rows"]:
+        mark = "✓" if ok else "✗"
+        add("   %s %-44s %s / %g" % (mark, pretty_key(r["key"])[:44], fmt(have), r["min"]),
+            "good" if ok else "bad")
+    add("   Guide fit %.0f%%  (%d/%d targets)" % (best_eval["score"], best_eval["met"], best_eval["n"]), "val")
+
+    old_text = equipped.get(best_slot["id"])
+    old_item = parse_item(old_text) if old_text else None
+    v, tag = verdict(best_eval, item, old_item, best_slot)
+    add("", "")
+    if old_item:
+        add("vs equipped: %s" % (old_item["name"]), "dim")
+        od, nd = weapon_dps(old_item), dps
+        if od and nd:
+            add("   DPS %s   phys %s   ele %s" % (
+                delta(nd["total"], od["total"]), delta(nd["phys"], od["phys"]),
+                delta(nd["ele"], od["ele"])), "val")
+        parts = []
+        for key, lab in HEADLINE:
+            a, b = item_value(item, key), item_value(old_item, key)
+            if a or b:
+                parts.append("%s %s" % (lab, delta(a, b)))
+        if parts:
+            add("   " + "   ".join(parts), "val")
+    else:
+        add("No equipped item saved for %s (F7 to set)" % best_slot["label"], "dim")
+    add(v, tag)
+
+    if len(fits) > 1:
+        add("", "")
+        add("Other slots:", "dim")
+        for s, e in fits[1:]:
+            add("   %s (%s%s): %d/%d targets, fit %.0f%%" % (
+                s["label"], s["base"], " ✓" if e["base_ok"] else "", e["met"], e["n"], e["score"]),
+                "dim")
+    return out, [s for s, _ in fits]
+
+
+def fmt(x):
+    return ("%.1f" % x).rstrip("0").rstrip(".") if x else "0"
+
+
+def delta(new, old):
+    d = new - old
+    sign = "+" if d >= 0 else ""
+    return "%s (%s%s)" % (fmt(new), sign, fmt(d) if d else "0")
+
+
+# --------------------------------------------------------------------------- #
+#  Persistence
+# --------------------------------------------------------------------------- #
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(default, dict):
+            merged = dict(default)
+            merged.update(data)
+            return merged
+        return data
+    except (OSError, ValueError):
+        return dict(default) if isinstance(default, dict) else default
+
+
+def save_json(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+    except OSError:
+        pass
+
+

@@ -1,0 +1,16 @@
+Item Class: Rings
+Rarity: Rare
+--------
+Gale Loop
+Sapphire Ring
+--------
+Requires: Level 14
+--------
+Item Level: 18
+--------
++12% to Cold Resistance (implicit)
+--------
+Adds 2 to 5 Physical Damage to Attacks
++22 to maximum Life
++9% to Fire Resistance
++5% to all Elemental Resistances

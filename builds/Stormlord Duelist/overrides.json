@@ -1,0 +1,58 @@
+{
+  "_note": "Stricter targets taken from the Mobalytics guide's trade-search links (the .build files only carry placeholder rolls for Early Endgame). Keys are mod text with numbers replaced by #, lower case. total_ele_res = fire+cold+lightning (all-res counts x3). 'Adds # to #' values are the average roll.",
+  "Early Endgame": {
+    "Weapon1": {
+      "#% increased physical damage": 155,
+      "adds # to # physical damage": 21,
+      "#% increased attack speed": 11,
+      "+# to maximum rage": 5,
+      "#% increased elemental damage with attacks": 100,
+      "+# to level of all melee skills": 3
+    },
+    "Helm1": {
+      "+#% to chaos resistance": 16,
+      "+# to maximum life": 180,
+      "total_ele_res": 36,
+      "+# to armour": 226,
+      "+#% of armour also applies to elemental damage": 32,
+      "#% increased armour": 33
+    },
+    "BodyArmour1": {
+      "+# to maximum life": 160,
+      "total_ele_res": 93,
+      "#% increased armour": 33
+    },
+    "Gloves1": {
+      "+# to maximum life": 140,
+      "adds # to # physical damage": 10
+    },
+    "Boots1": {
+      "+#% to chaos resistance": 12,
+      "+# to maximum life": 140,
+      "total_ele_res": 21,
+      "+# to armour": 80,
+      "+#% of armour also applies to elemental damage": 26,
+      "#% increased movement speed": 30
+    },
+    "Amulet1": {
+      "+# to maximum life": 160,
+      "+# to level of all melee skills": 2
+    },
+    "Belt1": {
+      "+# to maximum life": 140,
+      "total_ele_res": 78
+    },
+    "Ring1": {
+      "+#% to chaos resistance": 12,
+      "+# to maximum life": 160,
+      "total_ele_res": 52,
+      "adds # to # physical damage": 13
+    },
+    "Ring2": {
+      "+#% to chaos resistance": 12,
+      "+# to maximum life": 160,
+      "total_ele_res": 52,
+      "adds # to # physical damage": 13
+    }
+  }
+}

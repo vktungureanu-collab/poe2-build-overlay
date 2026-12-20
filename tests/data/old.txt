@@ -1,0 +1,14 @@
+Item Class: One Hand Swords
+Rarity: Magic
+--------
+Polished Broadsword
+--------
+Physical Damage: 12-20 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.50
+--------
+Requires: Level 6
+--------
+Item Level: 6
+--------
+Adds 3 to 6 Physical Damage
