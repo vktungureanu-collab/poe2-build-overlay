@@ -9,7 +9,8 @@ import webbrowser
 import gamelog
 import importer
 import updater
-from core import (BUILDS_DIR, DEFAULT_SETTINGS, EQUIPPED_PATH, SETTINGS_PATH, build_report,
+from core import (BUILDS_DIR, DEFAULT_SETTINGS, EQUIPPED_PATH, SETTINGS_PATH, build_overview,
+                  build_report,
                   ensure_data_dir, list_builds, resource_dir, load_build, load_json, parse_item, save_json)
 from version import __version__
 from winsys import clipboard_seq, start_hotkeys
@@ -96,7 +97,9 @@ class Overlay:
         start_hotkeys({"toggle": self.settings["hotkey_toggle"],
                        "equip": self.settings["hotkey_equip"],
                        "next_variant": self.settings["hotkey_next_variant"],
-                       "collapse": self.settings["hotkey_collapse"]}, self.q)
+                       "collapse": self.settings["hotkey_collapse"],
+                       "overview": self.settings.get("hotkey_overview", "F10")}, self.q)
+        self.view = "item"
         self.log = None
         self.log_status = ""
         self.setup_log()
@@ -117,9 +120,9 @@ class Overlay:
         s = self.settings
         lines = [("PoE2 Build Overlay v%s" % __version__, "title"),
                  ("Hover an item in PoE2 and press Ctrl+Alt+C.", "dim"),
-                 ("%s show/hide · %s set equipped · %s next act · %s collapse" % (
+                 ("%s show/hide · %s set equipped · %s next act · %s collapse · %s build check" % (
                      s["hotkey_toggle"], s["hotkey_equip"], s["hotkey_next_variant"],
-                     s["hotkey_collapse"]), "dim"),
+                     s["hotkey_collapse"], s.get("hotkey_overview", "F10")), "dim"),
                  ("Right-click for the menu (add builds from Mobalytics, pick act…).", "dim"),
                  ("Run PoE2 in Windowed Fullscreen so the overlay stays on top.", "dim"),
                  (self.log_status, "dim")]
@@ -331,7 +334,44 @@ class Overlay:
         n = int(t.index("end-1c").split(".")[0])
         t.config(height=min(max(n, 3), 40))
 
+    def show_overview(self):
+        self.view = "overview"
+        for w in self.buttons.winfo_children():
+            w.destroy()
+        v = self.variant()
+        if not v:
+            self.show_lines([("No build loaded: right-click › Add build from Mobalytics link.", "warn")])
+            return
+        lines, fit = build_overview(v, self.equipped)
+        self.summary = "Build fit %.0f%%" % fit
+        self.update_bar()
+        self.show_lines(lines)
+        if self.last_item:
+            self.tk.Button(self.buttons, text="◀ Back to copied item", font=("Segoe UI", 8),
+                           bg=COLORS["bar"], fg=COLORS["fg"], bd=0, padx=6,
+                           command=self.show_item_view).pack(side="left")
+
+    def show_item_view(self):
+        self.view = "item"
+        if self.last_item:
+            self.refresh()
+        else:
+            self.show_welcome()
+
+    def toggle_overview(self):
+        if self.view == "overview":
+            self.show_item_view()
+        else:
+            self.show_overview()
+        if not self.visible:
+            self.toggle()
+        if self.settings.get("collapsed"):
+            self.toggle_collapse()
+
     def refresh(self):
+        if getattr(self, "view", "item") == "overview":
+            self.show_overview()
+            return
         for w in self.buttons.winfo_children():
             w.destroy()
         if not self.last_item:
@@ -356,6 +396,9 @@ class Overlay:
                           font=("Segoe UI", 8), bg=COLORS["bar"], fg=COLORS["fg"], bd=0,
                           activebackground="#333844", padx=6,
                           command=lambda sid=s["id"]: self.equip(sid)).pack(side="left", padx=2)
+        tk.Button(self.buttons, text="Build check", font=("Segoe UI", 8), bg=COLORS["bar"],
+                  fg=COLORS["accent"], bd=0, padx=6,
+                  command=self.show_overview).pack(side="right", padx=2)
 
     def equip(self, slot_id=None):
         if not self.last_item:
@@ -444,6 +487,7 @@ class Overlay:
                 item = parse_item(txt)
                 if item:
                     self.last_item = item
+                    self.view = "item"
                     self.refresh()
                     if not self.visible and self.settings["auto_show_on_copy"]:
                         self.toggle()
@@ -460,6 +504,8 @@ class Overlay:
                 self.equip()
             elif val == "collapse":
                 self.toggle_collapse()
+            elif val == "overview":
+                self.toggle_overview()
             elif val == "next_variant":
                 self.next_variant()
                 if not self.visible:
@@ -552,6 +598,8 @@ class Overlay:
         bm.add_command(label="Reload builds", command=self.reload_builds)
         m.add_cascade(label="Build", menu=bm)
         m.add_command(label="Add build from Mobalytics link…", command=self.add_from_link)
+        m.add_command(label="Build check: what to upgrade next (%s)" % s.get("hotkey_overview", "F10"),
+                      command=self.show_overview)
 
         if self.last_slots:
             em = tk.Menu(m, tearoff=0)

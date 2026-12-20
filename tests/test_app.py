@@ -92,6 +92,18 @@ def test_gamelog():
     assert gamelog.area_to_act("HideoutFelled") is None
 
 
+def test_overview():
+    vs = core.load_build(os.path.join(core.BUILDS_DIR, "Test Guide"))
+    act1 = vs[1]
+    eq = {"Weapon1:0": read("old.txt"), "Ring1:0": read("ring.txt")}
+    lines, fit = core.build_overview(act1, eq)
+    text = "\n".join(t for t, _ in lines)
+    assert 0 < fit < 100 and "Biggest upgrades" in text and "Set 2 · Main hand" in text
+    sword = core.parse_item(read("sword.txt"))
+    rep = "\n".join(t for t, _ in core.build_report(sword, act1, eq)[0])
+    assert "damage +84%" in rep, rep
+
+
 def test_versions():
     assert updater.parse_version("v1.2.10") > updater.parse_version("1.2.9")
     assert updater.parse_version("1.0") == (1, 0, 0)

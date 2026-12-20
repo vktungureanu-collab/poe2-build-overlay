@@ -35,6 +35,7 @@ DEFAULT_SETTINGS = {
     "hotkey_equip": "F7",
     "hotkey_next_variant": "F8",
     "hotkey_collapse": "F9",
+    "hotkey_overview": "F10",
     "collapsed": False,
     "auto_show_on_copy": True,
     "opacity": 0.93,
@@ -527,13 +528,28 @@ def build_report(item, variant, equipped):
     else:
         add("No equipped item saved for %s (F7 to set)" % best_slot["label"], "dim")
     add(v, tag)
+    if best_slot["reqs"]:
+        now, after = build_impact(item, best_slot, variant, equipped)
+        d = after - now
+        line = "Build fit %.0f%% → %.0f%%  (%s%.0f)" % (now, after, "+" if d >= 0 else "", d)
+        tag = "good" if d > 0.5 else ("bad" if d < -0.5 else "dim")
+        od = weapon_dps(old_item) if old_item else None
+        if abs(d) <= 0.5 and dps and od and od["total"] > 0:
+            pct = (dps["total"] - od["total"]) / od["total"] * 100
+            line += "   same guide stats met, damage %+.0f%%" % pct
+            tag = "good" if pct > 5 else ("bad" if pct < -5 else "dim")
+        add(line, tag)
 
     if len(fits) > 1:
         add("", "")
         add("Other slots:", "dim")
         for s, e in fits[1:]:
-            add("   %s (%s%s): %d/%d targets, fit %.0f%%" % (
-                s["label"], s["base"], " ✓" if e["base_ok"] else "", e["met"], e["n"], e["score"]),
+            extra = ""
+            if s["reqs"]:
+                now, after = build_impact(item, s, variant, equipped)
+                extra = ", build %+.0f" % (after - now)
+            add("   %s (%s%s): %d/%d targets, fit %.0f%%%s" % (
+                s["label"], s["base"], " ✓" if e["base_ok"] else "", e["met"], e["n"], e["score"], extra),
                 "dim")
     return out, [s for s, _ in fits]
 
@@ -547,6 +563,129 @@ def delta(new, old):
     sign = "+" if d >= 0 else ""
     return "%s (%s%s)" % (fmt(new), sign, fmt(d) if d else "0")
 
+
+
+# --------------------------------------------------------------------------- #
+#  Whole-build view: which slots / stats are furthest from the guide
+# --------------------------------------------------------------------------- #
+# How much each slot matters to the build (weapons carry the damage; boots carry
+# movement speed, the guide's #1 priority; flasks/charms barely count).
+SLOT_WEIGHT = {"Weapon1": 3.0, "Offhand1": 2.0, "Weapon2": 3.0, "Offhand2": 2.0,
+               "Weapon3": 1.5, "Offhand3": 1.0, "Helm1": 1.2, "BodyArmour1": 1.4,
+               "Gloves1": 1.2, "Boots1": 1.5, "Amulet1": 1.4, "Belt1": 1.0,
+               "Ring1": 1.2, "Ring2": 1.2, "Flask1": 0.3, "Charm1": 0.3}
+
+_parse_cache = {}
+
+
+def cached_item(text):
+    if not text:
+        return None
+    it = _parse_cache.get(text)
+    if it is None:
+        it = parse_item(text)
+        if len(_parse_cache) > 200:
+            _parse_cache.clear()
+        _parse_cache[text] = it
+    return it
+
+
+def build_state(variant, equipped):
+    """Per slot: (slot, item|None, eval|None, weight, fit 0-100) for slots with targets."""
+    rows = []
+    for slot in variant["slots"]:
+        if not slot["reqs"]:
+            continue
+        item = cached_item(equipped.get(slot["id"]))
+        ev = evaluate(item, slot) if item else None
+        rows.append((slot, item, ev, SLOT_WEIGHT.get(slot["inv"], 1.0), ev["score"] if ev else 0.0))
+    return rows
+
+
+def build_fit(variant, equipped):
+    rows = build_state(variant, equipped)
+    total = sum(r[3] for r in rows)
+    return (sum(r[3] * r[4] for r in rows) / total) if total else 0.0
+
+
+def build_impact(item, slot, variant, equipped):
+    """(fit now, fit with this item in that slot)."""
+    now = build_fit(variant, equipped)
+    trial = dict(equipped)
+    trial[slot["id"]] = item["raw"]
+    return now, build_fit(variant, trial)
+
+
+def build_overview(variant, equipped, top=6):
+    out = []
+    add = lambda t, tag="": out.append((t, tag))
+    rows = build_state(variant, equipped)
+    total_w = sum(r[3] for r in rows) or 1.0
+    fit = sum(r[3] * r[4] for r in rows) / total_w
+    n_set = sum(1 for r in rows if r[1])
+    add("Build check · %s" % variant["label"], "title")
+    add("Overall guide fit %.0f%%   (%d of %d slots saved with F7)" % (fit, n_set, len(rows)),
+        "good" if fit >= 85 else ("warn" if fit >= 55 else "bad"))
+
+    # ---- slots ranked by how much the whole build would gain
+    add("", "")
+    add("Biggest upgrades (build fit you'd gain by meeting the guide):", "h")
+    ranked = sorted(rows, key=lambda r: r[3] * (100 - r[4]), reverse=True)
+    shown = 0
+    for slot, item, ev, w, f in ranked:
+        gain = w * (100 - f) / total_w
+        if gain < 0.5:
+            continue
+        shown += 1
+        if shown > top:
+            break
+        name = item["name"] if item else "not saved yet"
+        add(" %d. %-17s %-20s fit %3.0f%%   +%.0f%% build" % (
+            shown, slot["label"], name[:20], f, gain), "bad" if f < 50 else "warn")
+        if ev:
+            missing = [(rq, have) for rq, have, ok in ev["rows"] if not ok]
+            missing.sort(key=lambda m: (m[1] / m[0]["min"]) if m[0]["min"] else 0)
+            if missing:
+                add("      missing: " + ",  ".join(
+                    "%s %s/%g" % (short_key(rq["key"]), fmt(have), rq["min"])
+                    for rq, have in missing[:3]), "dim")
+        else:
+            add("      copy your %s in game (Ctrl+Alt+C) and press F7" % slot["label"].lower(), "dim")
+    if shown == 0:
+        add("   Every saved slot meets the guide for this act.", "good")
+
+    # ---- stats summed over the build, furthest from target first
+    agg = {}
+    for slot, item, ev, w, f in rows:
+        for rq in slot["reqs"]:
+            have = item_value(item, rq["key"]) if item else 0.0
+            a = agg.setdefault(rq["key"], {"have": 0.0, "need": 0.0, "short": []})
+            a["need"] += rq["min"]
+            a["have"] += min(have, rq["min"] * 2)
+            if have < rq["min"]:
+                a["short"].append(slot["label"].replace("Set ", "S").replace(" · ", " "))
+    gaps = [(k, a) for k, a in agg.items() if a["need"] > 0 and a["have"] < a["need"]]
+    gaps.sort(key=lambda ka: ka[1]["have"] / ka[1]["need"])
+    add("", "")
+    add("Stats furthest from the guide (whole build):", "h")
+    if not gaps:
+        add("   None: all targeted stats are met.", "good")
+    for k, a in gaps[:top]:
+        pct = a["have"] / a["need"] * 100
+        add("   %-30s %s / %g  (%.0f%%)" % (short_key(k)[:30], fmt(a["have"]), a["need"], pct),
+            "bad" if pct < 50 else "warn")
+        if a["short"]:
+            add("      fix on: " + ", ".join(a["short"][:5]), "dim")
+    return out, fit
+
+
+def short_key(key):
+    k = pretty_key(key)
+    for a, b in (("X% increased ", "% inc "), ("+X to maximum ", "max "), ("+X% to ", ""),
+                 ("Adds X to X ", "added "), ("+X to ", ""), ("Total elemental resistance", "Ele res (total)"),
+                 ("+X% of armour also applies to elemental damage", "Armour→ele")):
+        k = k.replace(a, b)
+    return k[:1].upper() + k[1:]
 
 # --------------------------------------------------------------------------- #
 #  Persistence

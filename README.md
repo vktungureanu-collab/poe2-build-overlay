@@ -9,6 +9,8 @@ act you're in, and against the item you have equipped in that slot.
 - Per-act targets (Starter → Act 1…6 → Early Endgame), picked automatically from the game's
   `Client.txt` log
 - Weapon DPS (physical / elemental / lightning), upgrade / downgrade verdicts
+- Build check (F10): overall guide fit, slots ranked by how much upgrading them helps, stats
+  furthest from target across the whole build; every copied item shows its build-fit impact
 - Builds pulled from Mobalytics: paste a build link, or just click **Download Build File** on
   the guide and the app imports it from your Downloads folder
 - Updates itself from this repo's Releases
@@ -29,6 +31,7 @@ click **More info → Run anyway**. Run PoE2 in **Windowed Fullscreen**.
 | F7 | save the copied item as equipped |
 | F8 | next act manually |
 | F9 | collapse / expand |
+| F10 | build check: which slots and stats are furthest from the guide, and what to upgrade next |
 
 Right-click the overlay for everything else (builds, acts, equip into a specific slot, updates).
 
