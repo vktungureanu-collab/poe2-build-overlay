@@ -1,5 +1,5 @@
 {
-  "_note": "Stricter targets taken from the Mobalytics guide's trade-search links (the .build files only carry placeholder rolls for Early Endgame). Keys are mod text with numbers replaced by #, lower case. total_ele_res = fire+cold+lightning (all-res counts x3). 'Adds # to #' values are the average roll.",
+  "_note": "Applied automatically to the Mobalytics guide imortilize-storm-lord-duelist. Stricter targets taken from the Mobalytics guide's trade-search links (the .build files only carry placeholder rolls for Early Endgame). Keys are mod text with numbers replaced by #, lower case. total_ele_res = fire+cold+lightning (all-res counts x3). 'Adds # to #' values are the average roll.",
   "Early Endgame": {
     "Weapon1": {
       "#% increased physical damage": 155,

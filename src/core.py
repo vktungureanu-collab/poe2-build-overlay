@@ -55,15 +55,22 @@ SEPARATOR = "--------"
 
 
 def ensure_data_dir():
-    """Create the user data folder and copy bundled builds in on first run."""
+    """Create the user data folder."""
     os.makedirs(BUILDS_DIR, exist_ok=True)
-    bundled = os.path.join(resource_dir(), "builds")
-    if os.path.isdir(bundled):
-        for name in os.listdir(bundled):
-            src = os.path.join(bundled, name)
-            dst = os.path.join(BUILDS_DIR, name)
-            if os.path.isdir(src) and not os.path.exists(dst):
-                shutil.copytree(src, dst)
+
+
+def guide_slug(link):
+    return (link or "").split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1].lower()
+
+
+def find_overrides(folder, link):
+    """overrides.json in the build folder wins; else a bundled one matching the guide link."""
+    own = os.path.join(folder, "overrides.json")
+    if os.path.exists(own):
+        return own
+    slug = guide_slug(link)
+    bundled = os.path.join(resource_dir(), "overrides", slug + ".json") if slug else ""
+    return bundled if bundled and os.path.exists(bundled) else None
 
 # --------------------------------------------------------------------------- #
 #  Slots
@@ -239,8 +246,8 @@ def load_build(folder):
     variants.sort(key=lambda v: variant_sort_key(v["label"]))
 
     # optional stricter targets (e.g. Mobalytics trade-search minimums)
-    ov_path = os.path.join(folder, "overrides.json")
-    if os.path.exists(ov_path):
+    ov_path = find_overrides(folder, next((v["link"] for v in variants if v.get("link")), ""))
+    if ov_path:
         try:
             with open(ov_path, encoding="utf-8-sig") as fh:
                 overrides = json.load(fh)

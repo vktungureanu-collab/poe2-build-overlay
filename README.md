@@ -38,8 +38,10 @@ Right-click the overlay for everything else (builds, acts, equip into a specific
   fails it opens the page in your browser; click the button and the files are imported from
   Downloads automatically.
 - Or **Build → Import .build / .zip files…**
-- Builds live in `%APPDATA%\PoE2BuildOverlay\builds\<guide>\`. Optional `overrides.json`
-  per guide sets stricter targets (see `builds/Stormlord Duelist/overrides.json`).
+- Builds live in `%APPDATA%\PoE2BuildOverlay\builds\<guide>\`. An optional `overrides.json`
+  there sets stricter targets. Overrides for known guides ship in `overrides/<guide-slug>.json`
+  and apply automatically (e.g. imortilize's Stormlord Duelist Early Endgame trade minimums).
+- No guide content is bundled: you import the guides you follow.
 
 ## Development
 ```

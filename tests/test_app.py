@@ -18,7 +18,7 @@ import importer      # noqa: E402
 import updater       # noqa: E402
 
 DATA = os.path.join(HERE, "data")
-BUNDLED = os.path.join(ROOT, "builds", "Stormlord Duelist")
+BUNDLED = os.path.join(DATA, "builds", "TestGuide")
 
 
 def read(name):
@@ -37,10 +37,10 @@ def test_item_parsing():
 
 
 def test_build_and_report():
-    core.ensure_data_dir()
-    builds = core.list_builds()
-    assert "Stormlord Duelist" in builds
-    vs = core.load_build(os.path.join(core.BUILDS_DIR, "Stormlord Duelist"))
+    files = [os.path.join(BUNDLED, f) for f in os.listdir(BUNDLED)]
+    assert importer.import_files(files).keys() == {"Test Guide"}
+    assert "Test Guide" in core.list_builds()
+    vs = core.load_build(os.path.join(core.BUILDS_DIR, "Test Guide"))
     labels = [v["label"] for v in vs]
     assert labels[0] == "Starter" and labels[-1] == "Early Endgame"
     act1 = vs[1]
@@ -58,7 +58,7 @@ def test_build_and_report():
 def test_import_groups_by_link():
     files = [os.path.join(BUNDLED, f) for f in os.listdir(BUNDLED) if f.endswith(".build")]
     res = importer.import_files(files[:2])
-    assert list(res) == ["Stormlord Duelist"], res          # same guide -> same folder
+    assert list(res) == ["Test Guide"], res          # same guide -> same folder
     # a different guide in a zip -> new folder named from the guide title
     with open(files[0], encoding="utf-8") as fh:
         data = json.load(fh)
@@ -69,6 +69,9 @@ def test_import_groups_by_link():
         z.writestr("Act 2.build", json.dumps(data))
     res = importer.import_files([zpath])
     assert res == {"Frost Witch": ["Act 2"]}, res
+    # bundled overrides match by link slug
+    assert core.find_overrides(os.path.join(core.BUILDS_DIR, "Frost Witch"),
+                               "https://mobalytics.gg/poe-2/builds/imortilize-storm-lord-duelist")
 
 
 def test_downloads_watcher():
