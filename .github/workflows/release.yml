@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -60,9 +64,23 @@ jobs:
           name: PoE2BuildOverlay-Setup
           path: dist/PoE2BuildOverlay-Setup.exe
 
+      - name: Is this version already released?
+        id: rel
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$env:APP_VERSION" --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) { "exists=true" >> $env:GITHUB_OUTPUT } else { "exists=false" >> $env:GITHUB_OUTPUT }
+          exit 0
+
+      # Bump src/version.py and push to main -> a new release is published automatically.
       - name: Publish release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && steps.rel.outputs.exists == 'false')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: PoE2 Build Overlay ${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
           files: dist/PoE2BuildOverlay-Setup.exe
           generate_release_notes: true

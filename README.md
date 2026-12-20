@@ -50,5 +50,5 @@ python src/app.py                 # run
 python tests/test_app.py          # tests
 python src/app.py --test tests/data/sword.txt "Act 1"
 ```
-Release: bump `src/version.py`, then `git tag vX.Y.Z && git push --tags`. GitHub Actions builds
-the installer and publishes the release; installed apps pick it up on next start.
+Release: bump `src/version.py` and push to `main`. GitHub Actions builds the installer and, if
+that version has no release yet, publishes `vX.Y.Z`; installed apps pick it up on next start.
