@@ -5,12 +5,25 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
-def already_running():
+MUTEX_NAME = "Local\\PoE2BuildOverlay_single_instance"
+ERROR_ALREADY_EXISTS = 183
+_MUTEXES = []            # handles stay open until the process exits
+
+
+def already_running(name=MUTEX_NAME):
     if sys.platform != "win32":
         return False
     import ctypes
-    ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\PoE2BuildOverlay_single_instance")
-    return ctypes.windll.kernel32.GetLastError() == 183   # ERROR_ALREADY_EXISTS
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    k32.CreateMutexW.restype = wintypes.HANDLE
+    handle = k32.CreateMutexW(None, False, name)
+    err = ctypes.get_last_error()
+    if not handle:
+        return False                       # can't tell: let this instance run
+    _MUTEXES.append(handle)
+    return err == ERROR_ALREADY_EXISTS
 
 
 def main():

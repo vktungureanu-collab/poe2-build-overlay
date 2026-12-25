@@ -14,10 +14,13 @@ download of the same guide updates it in place.
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
+import threading
 import time
 import zipfile
+import zlib
 
 from core import BUILDS_DIR, ensure_data_dir
 
@@ -64,31 +67,49 @@ def norm_link(link):
     return (link or "").split("?")[0].split("#")[0].rstrip("/").lower()
 
 
+def _first_build_in(folder_path):
+    for f in sorted(os.listdir(folder_path)):
+        if f.lower().endswith(".build"):
+            try:
+                with open(os.path.join(folder_path, f), "rb") as fh:
+                    return read_build_bytes(fh.read())
+            except OSError:
+                return None
+    return None
+
+
 def folder_for(data):
-    """Existing folder holding the same guide (matched by link), or a new name."""
+    """Existing folder holding the same guide, or a new name.
+
+    Guides are matched by their link; a guide without a link is matched by its title
+    against folders whose builds have no link either.
+    """
     ensure_data_dir()
     link = norm_link(data.get("link"))
-    if link:
-        for d in os.listdir(BUILDS_DIR):
-            p = os.path.join(BUILDS_DIR, d)
-            if not os.path.isdir(p):
-                continue
-            for f in os.listdir(p):
-                if f.lower().endswith(".build"):
-                    try:
-                        with open(os.path.join(p, f), "rb") as fh:
-                            other = read_build_bytes(fh.read())
-                    except OSError:
-                        other = None
-                    if other and norm_link(other.get("link")) == link:
-                        return d
-                    break
-    base = safe_name(guide_title(data))
+    title = guide_title(data)
+    for d in sorted(os.listdir(BUILDS_DIR)):
+        p = os.path.join(BUILDS_DIR, d)
+        if not os.path.isdir(p):
+            continue
+        other = _first_build_in(p)
+        if not other:
+            continue
+        other_link = norm_link(other.get("link"))
+        if link and other_link == link:
+            return d
+        if not link and not other_link and guide_title(other) == title:
+            return d
+    base = safe_name(title)
     name, n = base, 2
     while os.path.exists(os.path.join(BUILDS_DIR, name)):
         name = "%s (%d)" % (base, n)
         n += 1
     return name
+
+
+# Reading one damaged or unusual zip member can raise any of these; skip just that member.
+_ZIP_MEMBER_ERRORS = (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError,
+                      EOFError, ValueError, zlib.error)
 
 
 def _iter_payloads(path):
@@ -99,31 +120,51 @@ def _iter_payloads(path):
             with zipfile.ZipFile(path) as z:
                 for info in z.infolist():
                     if info.filename.lower().endswith(".build") and info.file_size < 5_000_000:
-                        yield z.read(info)
+                        try:
+                            raw = z.read(info)
+                        except _ZIP_MEMBER_ERRORS:
+                            continue
+                        yield raw
         elif low.endswith(".build"):
             with open(path, "rb") as fh:
                 yield fh.read()
-    except (OSError, zipfile.BadZipFile):
+    except _ZIP_MEMBER_ERRORS:
         return
 
 
+_IMPORT_LOCK = threading.Lock()
+
+
+def _write_atomic(path, raw):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(raw)
+    os.replace(tmp, path)
+
+
 def import_files(paths):
-    """Returns {folder_name: [variant labels]} for everything imported."""
-    ensure_data_dir()
-    result = {}
-    for path in paths:
-        for raw in _iter_payloads(path):
-            data = read_build_bytes(raw)
-            if not data:
-                continue
-            folder = folder_for(data)
-            dest_dir = os.path.join(BUILDS_DIR, folder)
-            os.makedirs(dest_dir, exist_ok=True)
-            label = variant_label(data)
-            with open(os.path.join(dest_dir, safe_name(label) + ".build"), "wb") as fh:
-                fh.write(raw)
-            result.setdefault(folder, []).append(label)
-    return result
+    """Returns {folder_name: [variant labels]} for everything imported.
+
+    Imports run one at a time (the fetch thread and the Tk thread both call this).
+    """
+    with _IMPORT_LOCK:
+        ensure_data_dir()
+        result = {}
+        for path in paths:
+            chosen = {}                       # guide key -> folder, for this source file
+            for raw in _iter_payloads(path):
+                data = read_build_bytes(raw)
+                if not data:
+                    continue
+                key = norm_link(data.get("link")) or "title:" + guide_title(data)
+                folder = chosen.get(key) or folder_for(data)
+                chosen[key] = folder
+                dest_dir = os.path.join(BUILDS_DIR, folder)
+                os.makedirs(dest_dir, exist_ok=True)
+                label = variant_label(data)
+                _write_atomic(os.path.join(dest_dir, safe_name(label) + ".build"), raw)
+                result.setdefault(folder, []).append(label)
+        return result
 
 
 def link_of_folder(folder):
@@ -210,8 +251,31 @@ class FetchError(Exception):
     pass
 
 
-def fetch_from_mobalytics(url, status=lambda msg: None, timeout=60):
-    """Returns a list of downloaded file paths (in a temp folder). Raises FetchError."""
+def save_downloads(downloads, out_dir):
+    """Saves Playwright downloads into out_dir under safe, unique file names."""
+    paths = []
+    for i, d in enumerate(downloads):
+        raw = (d.suggested_filename or "").replace("\\", "/")
+        name = safe_name(os.path.basename(raw)) if raw else ""
+        if not name or name == "Imported build":
+            name = "build_%d.build" % i
+        path = os.path.join(out_dir, "%02d_%s" % (i, name))
+        d.save_as(path)
+        paths.append(path)
+    return paths
+
+
+def fetch_and_import(url, status=lambda msg: None):
+    """Fetches the guide into a private temp folder, imports it, and always removes the folder."""
+    out_dir = tempfile.mkdtemp(prefix="poe2ov_")
+    try:
+        return import_files(fetch_from_mobalytics(url, status=status, out_dir=out_dir))
+    finally:
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+
+def fetch_from_mobalytics(url, status=lambda msg: None, timeout=60, out_dir=None):
+    """Returns a list of downloaded file paths in out_dir. Raises FetchError."""
     if not MOBA_RE.match(url or ""):
         raise FetchError("That isn't a mobalytics.gg/poe-2/ link.")
     try:
@@ -219,7 +283,8 @@ def fetch_from_mobalytics(url, status=lambda msg: None, timeout=60):
     except ImportError:
         raise FetchError("Direct fetch isn't available in this copy of the app.")
 
-    out_dir = tempfile.mkdtemp(prefix="poe2ov_")
+    if out_dir is None:
+        out_dir = tempfile.mkdtemp(prefix="poe2ov_")
     downloads = []
     status("Opening the guide in Edge (hidden)…")
     with sync_playwright() as p:
@@ -282,13 +347,7 @@ def fetch_from_mobalytics(url, status=lambda msg: None, timeout=60):
                     break
             if not downloads:
                 raise FetchError("The page didn't start a download.")
-            paths = []
-            for i, d in enumerate(downloads):
-                name = d.suggested_filename or ("build_%d.build" % i)
-                path = os.path.join(out_dir, "%02d_%s" % (i, name))
-                d.save_as(path)
-                paths.append(path)
-            return paths
+            return save_downloads(downloads, out_dir)
         finally:
             try:
                 browser.close()

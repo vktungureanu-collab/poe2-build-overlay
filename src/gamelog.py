@@ -117,9 +117,12 @@ class LogWatcher:
             return []
         if size == self.pos:
             return []
-        with open(self.path, "rb") as fh:
-            fh.seek(self.pos)
-            data = fh.read(size - self.pos)
+        try:
+            with open(self.path, "rb") as fh:
+                fh.seek(self.pos)
+                data = fh.read(size - self.pos)
+        except OSError:            # locked or being rotated: try again next poll
+            return []
         cut = data.rfind(b"\n")
         if cut < 0:
             return []

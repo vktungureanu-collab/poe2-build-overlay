@@ -27,6 +27,7 @@ DATA_DIR = os.environ.get("POE2_OVERLAY_DATA") or _data_dir()
 BUILDS_DIR = os.path.join(DATA_DIR, "builds")
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
 EQUIPPED_PATH = os.path.join(DATA_DIR, "equipped.json")
+LOG_PATH = os.path.join(DATA_DIR, "overlay.log")
 
 DEFAULT_SETTINGS = {
     "build": None,
@@ -36,13 +37,17 @@ DEFAULT_SETTINGS = {
     "hotkey_next_variant": "F8",
     "hotkey_collapse": "F9",
     "hotkey_overview": "F10",
+    "hotkey_lock": "Ctrl+Alt+L",
+    "click_through": False,
+    "auto_collapse_secs": 10,
     "collapsed": False,
     "auto_show_on_copy": True,
-    "opacity": 0.93,
-    "x": 60,
-    "y": 120,
+    "opacity": 0.95,
+    "x": 0,
+    "y": 0,
     "width": 430,
-    "font_size": 10,
+    "font_size": 11,
+    "high_contrast": False,
     "auto_act": True,
     "auto_act_forward_only": True,
     "client_log_path": "",
@@ -216,6 +221,23 @@ def parse_requirements(mod_lines):
     return reqs
 
 
+def _level_of(slot):
+    li = slot.get("level_interval")
+    if isinstance(li, list) and li and isinstance(li[0], (int, float)) and not isinstance(li[0], bool):
+        return li[0]
+    return 1
+
+
+def _number(v):
+    """float(v) for a usable override target, else None."""
+    if isinstance(v, bool):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def load_build(folder):
     variants = []
     for path in glob.glob(os.path.join(folder, "*.build")):
@@ -224,26 +246,39 @@ def load_build(folder):
                 data = json.load(fh)
         except (OSError, ValueError):
             continue
-        name = data.get("name") or os.path.splitext(os.path.basename(path))[0]
+        if not isinstance(data, dict) or not isinstance(data.get("inventory_slots"), list):
+            log_error("load_build", "skipped %s: not a build file" % os.path.basename(path))
+            continue
+        name = data.get("name")
+        if not isinstance(name, str) or not name.strip():
+            name = os.path.splitext(os.path.basename(path))[0]
         label = name.split(" - ")[0].strip() or name
         slots = []
-        for s in data.get("inventory_slots", []):
-            inv = s.get("inventory_id", "")
-            lines = (s.get("additional_text") or "").split("\n")
+        for s in data["inventory_slots"]:
+            if not isinstance(s, dict):
+                continue
+            inv = s.get("inventory_id")
+            text = s.get("additional_text")
+            if not isinstance(inv, str) or not inv:
+                continue
+            lines = (text if isinstance(text, str) else "").split("\n")
             base = lines[0].strip()
-            slot_id = "%s:%s" % (inv, s.get("slot_x", 0))
+            slot_x = s.get("slot_x", 0) if isinstance(s.get("slot_x", 0), int) else 0
+            slot_id = "%s:%s" % (inv, slot_x)
             lab = SLOT_LABELS.get(inv, inv)
             if inv == "Flask1":
                 lab = "Life flask" if "life" in base.lower() else ("Mana flask" if "mana" in base.lower() else "Flask")
-            if inv == "Charm1" and s.get("slot_x", 0):
-                lab = "Charm %d" % (s.get("slot_x", 0) + 1)
+            if inv == "Charm1" and slot_x:
+                lab = "Charm %d" % (slot_x + 1)
             slots.append({
                 "id": slot_id, "inv": inv, "label": lab, "base": base,
-                "level": (s.get("level_interval") or [1, 100])[0],
+                "level": _level_of(s),
                 "reqs": parse_requirements(lines[1:]),
             })
+        link = data.get("link") if isinstance(data.get("link"), str) else ""
+        author = data.get("author") if isinstance(data.get("author"), str) else ""
         variants.append({"label": label, "name": name, "slots": slots,
-                         "author": data.get("author", ""), "link": data.get("link", "")})
+                         "author": author, "link": link})
     variants.sort(key=lambda v: variant_sort_key(v["label"]))
 
     # optional stricter targets (e.g. Mobalytics trade-search minimums)
@@ -254,8 +289,13 @@ def load_build(folder):
                 overrides = json.load(fh)
         except (OSError, ValueError):
             overrides = {}
+        if not isinstance(overrides, dict):
+            log_error("load_build", "ignored %s: not a JSON object" % ov_path)
+            overrides = {}
         for v in variants:
             per_slot = overrides.get(v["label"], {})
+            if not isinstance(per_slot, dict):
+                continue
             for slot in v["slots"]:
                 targets = per_slot.get(slot["inv"])
                 if not isinstance(targets, dict):
@@ -263,15 +303,18 @@ def load_build(folder):
                 for k, m in targets.items():
                     if k.startswith("_"):
                         continue
+                    target = _number(m)
+                    if target is None:
+                        log_error("load_build", "ignored override %r = %r: not a number" % (k, m))
+                        continue
                     key = k if k == TOTAL_RES else k.lower()
+                    text = "%s  (target %g)" % (pretty_key(key), target)
                     for r in slot["reqs"]:
                         if r["key"] == key:
-                            r["min"] = float(m)
-                            r["text"] = "%s  (target %g)" % (pretty_key(key), float(m))
+                            r["min"], r["text"] = target, text
                             break
                     else:
-                        slot["reqs"].append({"key": key, "min": float(m),
-                                             "text": "%s  (target %g)" % (pretty_key(key), float(m))})
+                        slot["reqs"].append({"key": key, "min": target, "text": text})
     return variants
 
 
@@ -470,12 +513,54 @@ def verdict(new_eval, new_item, old_item, slot):
     return "SIDEGRADE  (about the same)", "warn"
 
 
+_VERDICT_SYMBOL = {"good": "▲", "bad": "▼", "warn": "●"}
+
+
+def compare_headline(item, variant, equipped, equip_key="F7"):
+    """One line answering "is this better than what I wear?" - (text, tag) or None.
+
+    'UPGRADE · DPS 44.3 → 61.2 (+16.9, +38%)' for weapons; key stat changes otherwise.
+    """
+    fits = fit_slots(item, variant)
+    if not fits:
+        return None
+    slot, ev = fits[0]
+    old_text = equipped.get(slot["id"])
+    old = parse_item(old_text) if old_text else None
+    v, tag = verdict(ev, item, old, slot)
+    nd = weapon_dps(item)
+    od = weapon_dps(old) if old else None
+    if old is None:
+        parts = [v.split("  (")[0], "no equipped item to compare (%s saves one)" % equip_key]
+        if nd:
+            parts.append("DPS %.1f" % nd["total"])
+    else:
+        parts = [v.split()[0]]
+        if nd and od:
+            d = nd["total"] - od["total"]
+            dps = "DPS %.1f → %.1f (%+.1f" % (od["total"], nd["total"], d)
+            if od["total"] > 0:
+                dps += ", %+.0f%%" % (d / od["total"] * 100.0)
+            parts.append(dps + ")")
+        else:
+            changes = []
+            for key, lab in HEADLINE:
+                a, b = item_value(item, key), item_value(old, key)
+                if abs(a - b) > 1e-9:
+                    changes.append("%s %+g" % (lab, round(a - b, 1)))
+            parts.append(", ".join(changes[:3]) if changes else "same key stats")
+    return "%s %s" % (_VERDICT_SYMBOL.get(tag, "●"), " · ".join(parts)), tag
+
+
 def build_report(item, variant, equipped):
     """Returns list of (text, tag) lines plus the slot list for equip buttons."""
     out = []
     add = lambda t, tag="": out.append((t, tag))
     title = item["name"] if item["name"] == item["base"] else "%s  (%s)" % (item["name"], item["base"])
     add(title, "title")
+    head = compare_headline(item, variant, equipped)
+    if head:
+        add(head[0], (head[1], "headline"))      # the answer first; details follow
     sub = "%s · %s" % (item["class"], item["rarity"])
     if item["req_level"]:
         sub += " · req lvl %d" % item["req_level"]
@@ -690,25 +775,56 @@ def short_key(key):
 # --------------------------------------------------------------------------- #
 #  Persistence
 # --------------------------------------------------------------------------- #
+def log_error(where, err):
+    """Appends a line (plus traceback for exceptions) to overlay.log. Never raises."""
+    try:
+        import time
+        import traceback
+        if isinstance(err, BaseException):
+            detail = "".join(traceback.format_exception(type(err), err, err.__traceback__)).rstrip()
+        else:
+            detail = str(err)
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > 1_000_000:
+            os.replace(LOG_PATH, LOG_PATH + ".1")
+        with open(LOG_PATH, "a", encoding="utf-8") as fh:
+            fh.write("%s  %s: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), where, detail))
+    except Exception:
+        pass
+
+
 def load_json(path, default):
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:     # tolerate a BOM (Notepad, PowerShell)
             data = json.load(fh)
-        if isinstance(default, dict):
-            merged = dict(default)
-            merged.update(data)
-            return merged
-        return data
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return dict(default) if isinstance(default, dict) else default
+    except (OSError, ValueError) as e:
+        log_error("load_json %s" % path, e)
+        return dict(default) if isinstance(default, dict) else default
+    if isinstance(default, dict):
+        if not isinstance(data, dict):
+            log_error("load_json", "%s is not a JSON object; using defaults" % path)
+            return dict(default)
+        merged = dict(default)
+        merged.update(data)
+        return merged
+    return data
 
 
 def save_json(path, data):
+    """Writes to a temp file first, then swaps it in, so a crash never leaves half a file."""
+    tmp = path + ".tmp"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2)
-    except OSError:
-        pass
+        os.replace(tmp, path)
+    except (OSError, TypeError, ValueError) as e:
+        log_error("save_json %s" % path, e)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
 

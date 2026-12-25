@@ -32,8 +32,30 @@ click **More info → Run anyway**. Run PoE2 in **Windowed Fullscreen**.
 | F8 | next act manually |
 | F9 | collapse / expand |
 | F10 | build check: which slots and stats are furthest from the guide, and what to upgrade next |
+| Ctrl+Alt+L | lock: clicks go through the overlay to the game (press again to unlock) |
+| Ctrl + / Ctrl − / Ctrl 0 | bigger / smaller / default text (overlay focused) |
 
-Right-click the overlay for everything else (builds, acts, equip into a specific slot, updates).
+Right-click the overlay or press **⋯** for everything else (builds, acts, equip into a specific
+slot, text size, opacity, auto-collapse, move to a corner, updates).
+
+The first line of every item check answers the question: **▲ UPGRADE**, **▼ DOWNGRADE** or
+**● SIDEGRADE** against the item you saved as equipped (F7), with weapon DPS before → after,
+e.g. `▼ DOWNGRADE · DPS 44.3 → 24.0 (-20.3, -46%)`. The collapsed bar shows the same line.
+
+## Controller (one button to check an item)
+The overlay never reads your controller and never sends keys to the game. Instead, let Steam
+press **Ctrl+Alt+C** for you when you press a controller button:
+
+1. In Steam: **Library → Path of Exile 2 → ⚙ → Controller settings** (or Shift+Tab in game →
+   Controller layout) and open **Edit layout**.
+2. Pick a button the game doesn't use, such as a back paddle or a stick click. If every button is
+   used, give one a second job: open that button's **⚙ → Add activator → Long press**.
+3. Set its command to **Keyboard → C**. Then use **⚙ → Add extra command** twice and add
+   **Left Ctrl** and **Left Alt**, so that one press sends Ctrl+Alt+C.
+4. Hover an item and press the button. The overlay opens with the verdict line first, then folds
+   back to the bar after the auto-collapse time (⋯ → Appearance).
+
+Do the same with **Ctrl+Alt+L** if you want a button for the lock.
 
 ## Adding builds
 - **Right-click → Add build from Mobalytics link…** and paste the guide URL. The app opens it in
