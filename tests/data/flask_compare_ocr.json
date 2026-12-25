@@ -1,0 +1,434 @@
+{
+ "source": "Windows OCR of an in-game screenshot, 1617x676: Shift + Alt over a mana flask in the bags: worn Opaque Grand Mana Flask left, hovered Full-bodied Greater Mana Flask right",
+ "lines": [
+  {
+   "text": "PREFIX",
+   "x": 138.0,
+   "y": 325.0,
+   "w": 43.0,
+   "h": 11.0,
+   "rgb": [
+    162,
+    162,
+    161
+   ],
+   "red": 0
+  },
+  {
+   "text": "SUFFIX",
+   "x": 138.0,
+   "y": 347.0,
+   "w": 44.0,
+   "h": 12.0,
+   "rgb": [
+    161,
+    161,
+    160
+   ],
+   "red": 0
+  },
+  {
+   "text": "e Chat",
+   "x": 0.0,
+   "y": 603.0,
+   "w": 53.0,
+   "h": 16.0,
+   "rgb": [
+    152,
+    151,
+    149
+   ],
+   "red": 0
+  },
+  {
+   "text": "e Weapon Set",
+   "x": 0.0,
+   "y": 637.0,
+   "w": 114.0,
+   "h": 18.0,
+   "rgb": [
+    152,
+    151,
+    148
+   ],
+   "red": 0
+  },
+  {
+   "text": "OPAQUE GRAND MANA FLASK OF THE FOLIAGE",
+   "x": 200.0,
+   "y": 159.0,
+   "w": 430.0,
+   "h": 20.0,
+   "rgb": [
+    116,
+    134,
+    197
+   ],
+   "red": 0
+  },
+  {
+   "text": "FLASK: ITEM LEVEL 18",
+   "x": 332.0,
+   "y": 197.0,
+   "w": 168.0,
+   "h": 14.0,
+   "rgb": [
+    187,
+    187,
+    183
+   ],
+   "red": 0
+  },
+  {
+   "text": "RECOVERS 158 MANA OVER 2.50 SECONDS",
+   "x": 252.0,
+   "y": 219.0,
+   "w": 327.0,
+   "h": 15.0,
+   "rgb": [
+    158,
+    158,
+    164
+   ],
+   "red": 0
+  },
+  {
+   "text": "CONSUMES IO OF 75 CHARGES ON USE",
+   "x": 265.0,
+   "y": 242.0,
+   "w": 301.0,
+   "h": 15.0,
+   "rgb": [
+    163,
+    162,
+    161
+   ],
+   "red": 0
+  },
+  {
+   "text": "CURRENTLY HAS 75 CHARGES",
+   "x": 302.0,
+   "y": 264.0,
+   "w": 227.0,
+   "h": 15.0,
+   "rgb": [
+    160,
+    160,
+    159
+   ],
+   "red": 0
+  },
+  {
+   "text": "REQUIRES: LEVEL 16",
+   "x": 338.0,
+   "y": 295.0,
+   "w": 155.0,
+   "h": 16.0,
+   "rgb": [
+    176,
+    176,
+    173
+   ],
+   "red": 0
+  },
+  {
+   "text": "INCREASED AMOUNT RECOVERED",
+   "x": 348.0,
+   "y": 326.0,
+   "w": 261.0,
+   "h": 14.0,
+   "rgb": [
+    151,
+    149,
+    199
+   ],
+   "red": 0
+  },
+  {
+   "text": "GAINS 0.15 CHARGES PER SECOND",
+   "x": 300.0,
+   "y": 348.0,
+   "w": 264.0,
+   "h": 15.0,
+   "rgb": [
+    151,
+    148,
+    196
+   ],
+   "red": 0
+  },
+  {
+   "text": "BIND FLASKS TO BUTTONS TO DRINK DURING",
+   "x": 240.0,
+   "y": 379.0,
+   "w": 355.0,
+   "h": 14.0,
+   "rgb": [
+    155,
+    154,
+    154
+   ],
+   "red": 0
+  },
+  {
+   "text": "COMBAT TO REPLENISH LIFE OR MANA. REFILL AT",
+   "x": 225.0,
+   "y": 401.0,
+   "w": 386.0,
+   "h": 14.0,
+   "rgb": [
+    155,
+    153,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "WELLS OR BY KILLING MONSTERS.",
+   "x": 288.0,
+   "y": 423.0,
+   "w": 257.0,
+   "h": 14.0,
+   "rgb": [
+    155,
+    154,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "EQUIPPED",
+   "x": 383.0,
+   "y": 453.0,
+   "w": 65.0,
+   "h": 15.0,
+   "rgb": [
+    191,
+    179,
+    143
+   ],
+   "red": 0
+  },
+  {
+   "text": "PREFIX",
+   "x": 720.0,
+   "y": 325.0,
+   "w": 43.0,
+   "h": 11.0,
+   "rgb": [
+    163,
+    161,
+    159
+   ],
+   "red": 0
+  },
+  {
+   "text": "SUFFIX",
+   "x": 720.0,
+   "y": 347.0,
+   "w": 44.0,
+   "h": 12.0,
+   "rgb": [
+    162,
+    160,
+    159
+   ],
+   "red": 0
+  },
+  {
+   "text": "FULL-BODIED GREATER MANA FLASK OF THE DOCTOR",
+   "x": 842.0,
+   "y": 159.0,
+   "w": 490.0,
+   "h": 17.0,
+   "rgb": [
+    116,
+    134,
+    197
+   ],
+   "red": 0
+  },
+  {
+   "text": "FLASK: ITEM LEVEL 27",
+   "x": 1002.0,
+   "y": 197.0,
+   "w": 168.0,
+   "h": 15.0,
+   "rgb": [
+    188,
+    187,
+    183
+   ],
+   "red": 0
+  },
+  {
+   "text": "RECOVERS 139 MANA OVER 2.50 SECONDS",
+   "x": 923.0,
+   "y": 219.0,
+   "w": 327.0,
+   "h": 15.0,
+   "rgb": [
+    160,
+    158,
+    163
+   ],
+   "red": 0
+  },
+  {
+   "text": "CONSUMES IO OF 70 CHARGES ON USE",
+   "x": 935.0,
+   "y": 242.0,
+   "w": 301.0,
+   "h": 15.0,
+   "rgb": [
+    164,
+    161,
+    160
+   ],
+   "red": 0
+  },
+  {
+   "text": "CURRENTLY HAS O CHARGES",
+   "x": 977.0,
+   "y": 264.0,
+   "w": 218.0,
+   "h": 14.0,
+   "rgb": [
+    158,
+    158,
+    158
+   ],
+   "red": 0
+  },
+  {
+   "text": "REQUIRES: LEVEL 20",
+   "x": 1009.0,
+   "y": 295.0,
+   "w": 155.0,
+   "h": 16.0,
+   "rgb": [
+    177,
+    177,
+    174
+   ],
+   "red": 0
+  },
+  {
+   "text": "54(51-55)% INCREASED AMOUNT RECOVERED",
+   "x": 927.0,
+   "y": 326.0,
+   "w": 353.0,
+   "h": 18.0,
+   "rgb": [
+    150,
+    149,
+    197
+   ],
+   "red": 0
+  },
+  {
+   "text": "27(26-30)% CHANCE TO GAIN A CHARGE WHEN YOU KILL AN ENEMY",
+   "x": 839.0,
+   "y": 348.0,
+   "w": 531.0,
+   "h": 18.0,
+   "rgb": [
+    151,
+    149,
+    197
+   ],
+   "red": 0
+  },
+  {
+   "text": "BIND FLASKS io BUTTONS TO DRINK DURING COMBAT TO",
+   "x": 861.0,
+   "y": 376.0,
+   "w": 452.0,
+   "h": 17.0,
+   "rgb": [
+    155,
+    154,
+    154
+   ],
+   "red": 0
+  },
+  {
+   "text": "REPLENISH LIFE OR MANA. REFILL AT WELLS OR BY KILLING",
+   "x": 858.0,
+   "y": 401.0,
+   "w": 460.0,
+   "h": 14.0,
+   "rgb": [
+    154,
+    154,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "MONSTERS.",
+   "x": 1043.0,
+   "y": 425.0,
+   "w": 86.0,
+   "h": 12.0,
+   "rgb": [
+    153,
+    153,
+    154
+   ],
+   "red": 0
+  },
+  {
+   "text": "Equip",
+   "x": 1084.0,
+   "y": 461.0,
+   "w": 45.0,
+   "h": 19.0,
+   "rgb": [
+    174,
+    175,
+    156
+   ],
+   "red": 0
+  },
+  {
+   "text": "7'.48*",
+   "x": 882.0,
+   "y": 620.0,
+   "w": 42.0,
+   "h": 24.0,
+   "rgb": [
+    161,
+    88,
+    51
+   ],
+   "red": 118
+  },
+  {
+   "text": "26,202",
+   "x": 1361.0,
+   "y": 624.0,
+   "w": 51.0,
+   "h": 16.0,
+   "rgb": [
+    141,
+    123,
+    81
+   ],
+   "red": 0
+  },
+  {
+   "text": "INSPECT",
+   "x": 785.0,
+   "y": 650.0,
+   "w": 86.0,
+   "h": 26.0,
+   "rgb": [
+    212,
+    200,
+    197
+   ],
+   "red": 0
+  }
+ ]
+}

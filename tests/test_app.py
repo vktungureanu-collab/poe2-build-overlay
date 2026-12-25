@@ -859,6 +859,500 @@ def test_report_starts_with_the_headline():
     assert head_text == core.compare_headline(sword, _act1(), {"Weapon1:0": read("old.txt")})[0]
 
 
+# --------------------------------------------------------------------------- #
+#  Live mode: read the hovered item's tooltip off the screen (Windows OCR)
+# --------------------------------------------------------------------------- #
+import livemode           # noqa: E402
+
+
+def _helm_ocr():
+    with open(os.path.join(DATA, "helm_tooltip_ocr.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _sampler(name_rgb=(215, 195, 105), red_px=0):
+    """Fake pixel sampler: name lines get name_rgb, the requires line gets red_px red pixels."""
+    def sample(line):
+        if line["text"].upper().startswith("REQUIRES"):
+            return (183, 178, 175), red_px
+        return name_rgb, 0
+    return sample
+
+
+def test_tooltip_is_found_among_other_screen_text():
+    tip = livemode.find_tooltip(_helm_ocr()["lines"])
+    assert [l["text"] for l in tip["names"]] == ["SORROW CROWN", "VISORED HELM"]
+    assert tip["cls"] == "Helmets"
+    body = [l["text"] for l in tip["body"]]
+    assert body[0] == "ARMOUR: 59" and body[-1] == "2.2 LIFE REGENERATION PER SECOND", body
+    assert not any("Buy" in t or "Results" in t or "Inspect" in t for t in body)
+
+
+def test_no_tooltip_on_screen():
+    lines = [l for l in _helm_ocr()["lines"] if l["text"] != "HELMET"]
+    assert livemode.find_tooltip(lines) is None
+    assert livemode.find_tooltip([]) is None
+    assert livemode.read_tooltip([], _sampler()) is None
+
+
+def test_tooltip_becomes_item_text_the_parser_reads():
+    data = _helm_ocr()
+    text = livemode.read_tooltip(data["lines"], _sampler(red_px=data["colours"]["requires_red_px"]))
+    item = core.parse_item(text)
+    assert item, text
+    assert (item["class"], item["rarity"]) == ("Helmets", "Rare")
+    assert (item["name"], item["base"]) == ("Sorrow Crown", "Visored Helm")
+    assert item["req_level"] == 16
+    assert item["stats"]["__prop_armour"] == 59 and item["stats"]["__prop_evasion rating"] == 51
+    assert item["stats"]["+# to maximum life"] == 46
+    assert item["stats"]["#% increased critical hit chance"] == 18
+    assert item["cannot_use"], "a red requirement means you can't equip it yet"
+    ok = core.parse_item(livemode.read_tooltip(data["lines"], _sampler(red_px=0)))
+    assert not ok["cannot_use"]
+
+
+def test_rarity_from_name_colour():
+    assert livemode.rarity_from((215, 195, 105), 2) == "Rare"
+    assert livemode.rarity_from((175, 96, 37), 2) == "Unique"
+    assert livemode.rarity_from((136, 136, 255), 1) == "Magic"
+    assert livemode.rarity_from((200, 200, 200), 1) == "Normal"
+
+
+def test_weapon_tooltip_gives_the_same_dps_as_a_copied_item():
+    def L(text, y, w=300):
+        return {"text": text, "x": 400 - w // 2, "y": y, "w": w, "h": 15}
+    lines = [L("STORM HUNGER", 100, 160), L("BROADSWORD", 122, 140), L("ONE HAND SWORD", 150, 150),
+             L("PHYSICAL DAMAGE: 16-28", 172), L("ELEMENTAL DAMAGE: 2-3, 1-5", 194),
+             L("CRITICAL HIT CHANCE: 5.65%", 216), L("ATTACKS PER SECOND: 1.61", 238),
+             L("REQUIRES: LEVEL 6, 8 STR, 9 DEX", 270), L("13% INCREASED CRITICAL HIT CHANCE", 300)]
+    item = core.parse_item(livemode.read_tooltip(lines, _sampler()))
+    copied = core.parse_item(read("sword.txt"))
+    assert item["class"] == "One Hand Swords"
+    assert abs(core.weapon_dps(item)["total"] - core.weapon_dps(copied)["total"]) < 0.05
+
+
+def test_overlay_own_text_is_ignored():
+    lines = _helm_ocr()["lines"]
+    inside_overlay = (100, 100, 700, 450)        # the overlay sitting on top of the tooltip
+    assert livemode.find_tooltip(lines, exclude=inside_overlay) is None
+
+
+def test_pixel_sampler_reads_text_colour():
+    w, h = 20, 10
+    px = bytearray(b"\x10\x10\x10\xff" * (w * h))          # dark background (BGRA)
+    for y in range(2, 8):
+        for x in range(2, 18):
+            i = (y * w + x) * 4
+            px[i:i + 3] = bytes((105, 195, 215)) if x < 15 else bytes((40, 40, 220))
+    rgb, red = livemode.Sampler(bytes(px), w, h)({"x": 0, "y": 0, "w": w, "h": h})
+    assert abs(rgb[0] - 215) < 25 and abs(rgb[2] - 105) < 40, rgb
+    assert red == 6 * 3
+
+
+
+
+
+
+
+
+
+
+# --------------------------------------------------------------------------- #
+#  Build check lists every saved piece of gear, flasks and charms included
+# --------------------------------------------------------------------------- #
+FLASK_TEXT = """Item Class: Mana Flasks
+Rarity: Normal
+--------
+Greater Mana Flask
+--------
+Requires: Level 10
+--------
+Item Level: 12
+"""
+
+
+def _gear_variant():
+    return {"label": "Act 2", "slots": [
+        {"id": "Helm1:0", "inv": "Helm1", "label": "Helmet", "base": "Visored Helm", "level": 1,
+         "reqs": [{"key": "+# to maximum life", "min": 30}]},
+        {"id": "Flask1:0", "inv": "Flask1", "label": "Life flask", "base": "Life Flask", "level": 1,
+         "reqs": []},
+        {"id": "Flask1:1", "inv": "Flask1", "label": "Mana flask", "base": "Mana Flask", "level": 1,
+         "reqs": []},
+    ]}
+
+
+def test_build_check_lists_saved_flasks():
+    lines, _ = core.build_overview(_gear_variant(), {"Flask1:1": FLASK_TEXT})
+    text = "\n".join(t for t, _ in lines)
+    assert "Your gear" in text, text
+    gear = text.split("Your gear", 1)[1]
+    assert "Mana flask" in gear and "Greater Mana Flask" in gear, gear
+    assert "Life flask" in gear and "not saved" in gear, "unsaved slots say so"
+    assert "1 of 3 slots saved" in text, "flasks count as slots too"
+
+
+def test_build_check_lists_gear_outside_the_guide():
+    eq = {"Weapon2:0": read("old.txt")}         # weapon swap: no guide slot for it
+    lines, _ = core.build_overview(_gear_variant(), eq)
+    gear = "\n".join(t for t, _ in lines).split("Your gear", 1)[1]
+    assert "Polished Broadsword" in gear, gear
+
+
+def test_ocr_engine_is_rebuilt_after_a_windows_error():
+    made = []
+
+    class Engine:
+        def __init__(self):
+            made.append(self)
+            self.fail = len(made) == 1          # the first engine breaks once
+
+        def __call__(self, px, w, h):
+            if self.fail:
+                raise MemoryError("bad allocation")
+            return ["ok"]
+    ocr = livemode.Recovering(Engine)
+    try:
+        ocr(b"", 1, 1)
+        assert False, "the error is still reported (and logged by the watcher)"
+    except MemoryError:
+        pass
+    assert ocr(b"", 1, 1) == ["ok"] and len(made) == 2, "next look uses a fresh engine"
+    assert ocr(b"", 1, 1) == ["ok"] and len(made) == 2, "a working engine is kept"
+
+
+# --------------------------------------------------------------------------- #
+#  Screen read: once per key press. Hovered item + worn items (Shift-compare / EQUIPPED)
+# --------------------------------------------------------------------------- #
+def _fixture(name):
+    with open(os.path.join(DATA, name), encoding="utf-8") as fh:
+        return json.load(fh)["lines"]
+
+
+def _measured(line):
+    """Sampler for fixtures that carry each line's measured colour."""
+    return tuple(line["rgb"]), line["red"]
+
+
+def test_policy_screen_is_read_only_when_asked():
+    """GGG: 'Reading from the screen or clipboard may only be performed once per manual key press.'"""
+    assert not hasattr(livemode, "LiveWatcher") and not hasattr(livemode, "POLL_SECS")
+    calls = []
+    reader = livemode.ScreenReader(capture=lambda: calls.append(1) or (b"\0" * 16, 2, 2, 0, 0),
+                                   ocr=lambda px, w, h: [], foreground=lambda: True,
+                                   cursor=lambda: None, exclude=lambda: None, q=queue.Queue())
+    time.sleep(0.05)
+    assert calls == [], "nothing is read until a key is pressed"
+    reader.read()
+    assert calls == [1], "one press, one screen read"
+
+
+def test_worn_weapon_tooltip_is_recognised():
+    tips = livemode.find_tooltips(_fixture("worn_tooltip_ocr.json"))
+    assert len(tips) == 1
+    tip = tips[0]
+    assert tip["worn"] and tip["weapon_set"] == 1 and tip["cls"] == "Staves"
+    body = " ".join(l["text"] for l in tip["body"])
+    assert "EQUIPPED" not in body and "Unequip" not in body and "Inspect" not in body, body
+
+
+def test_weapon_set_numbers():
+    assert livemode.weapon_set("EQUIPPED: WEAPON SET I") == 1
+    assert livemode.weapon_set("EQUIPPED: WEAPON SET II") == 2
+    assert livemode.weapon_set("EQUIPPED: WEAPON SET Il") == 2
+    assert livemode.weapon_set("EQUIPPED") is None
+
+
+def test_read_screen_hovering_a_worn_item():
+    res = livemode.read_screen(_fixture("worn_tooltip_ocr.json"), _measured)
+    hovered = core.parse_item(res["hovered"])
+    assert (hovered["name"], hovered["base"], hovered["rarity"]) == ("Dragon Mast", "Gelid Staff", "Rare")
+    assert hovered["stats"]["+# to maximum mana"] == 68
+    [(worn_text, wset)] = res["worn"]
+    assert core.parse_item(worn_text)["name"] == "Dragon Mast" and wset == 1
+
+
+def test_read_screen_shift_compare_saves_the_worn_one():
+    lines = _fixture("compare_tooltip_ocr.json")
+    res = livemode.read_screen(lines, _measured, cursor=(1020, 520))
+    hovered = core.parse_item(res["hovered"])
+    assert (hovered["name"], hovered["rarity"]) == ("Silk Robe", "Magic")
+    [(worn_text, wset)] = res["worn"]
+    worn = core.parse_item(worn_text)
+    assert (worn["name"], worn["class"], wset) == ("Glyph Hide", "Body Armours", None)
+    assert worn["stats"]["+# to maximum life"] == 25
+    no_mouse = livemode.read_screen(lines, _measured)            # falls back to the rightmost
+    assert core.parse_item(no_mouse["hovered"])["name"] == "Silk Robe"
+
+
+def test_property_without_value_is_dropped():
+    lines = _fixture("compare_tooltip_ocr.json")
+    tip = [t for t in livemode.find_tooltips(lines) if t["names"][0]["text"] == "SILK ROBE"][0]
+    assert not any(l["text"].startswith("ENERGY SHIELD") for l in tip["body"]), "misread '64' is gone"
+
+
+def test_no_tooltip_tells_you_so():
+    q = queue.Queue()
+    reader = livemode.ScreenReader(capture=lambda: (b"\0" * 16, 2, 2, 0, 0), ocr=lambda px, w, h: [],
+                                   foreground=lambda: True, cursor=lambda: None,
+                                   exclude=lambda: None, q=q)
+    reader.read()
+    kind, text = q.get_nowait()
+    assert kind == "info" and "hover" in text.lower()
+
+
+def test_screen_read_outside_the_game_does_nothing():
+    q, calls = queue.Queue(), []
+    reader = livemode.ScreenReader(capture=lambda: calls.append(1), ocr=None, foreground=lambda: False,
+                                   cursor=lambda: None, exclude=lambda: None, q=q)
+    reader.read()
+    assert calls == [] and q.get_nowait()[0] == "info"
+
+
+def test_screen_reader_survives_errors():
+    q = queue.Queue()
+
+    def boom():
+        raise OSError("screen locked")
+    reader = livemode.ScreenReader(capture=boom, ocr=None, foreground=lambda: True,
+                                   cursor=lambda: None, exclude=lambda: None, q=q)
+    reader.read()
+    assert q.get_nowait()[0] == "error"
+
+
+def _staff(set_line=""):
+    return core.parse_item("Item Class: Staves\nRarity: Rare\n--------\nDragon Mast\nGelid Staff\n"
+                           "--------\n+68 to maximum mana\n")
+
+
+def test_worn_slot_choice():
+    v = _gear_variant()
+    staff = _staff()
+    assert core.worn_slot(staff, v, {}, 1) == "Weapon1:0"
+    assert core.worn_slot(staff, v, {}, 2) == "Weapon2:0"
+    assert core.worn_slot(staff, v, {}, None) == "Weapon1:0"
+    shield = core.parse_item("Item Class: Shields\nRarity: Normal\n--------\nPlank Kite\n")
+    assert core.worn_slot(shield, v, {}, 2) == "Offhand2:0"
+    robe = core.parse_item(read_fixture_text("Body Armours", "Glyph Hide", "Tattered Robe"))
+    assert core.worn_slot(robe, v, {}, None) == "BodyArmour1:0"
+    assert core.worn_slot(core.parse_item(FLASK_TEXT), v, {}, None) == "Flask1:1"
+    life = core.parse_item(FLASK_TEXT.replace("Mana", "Life"))
+    assert core.worn_slot(life, v, {}, None) == "Flask1:0"
+
+
+def read_fixture_text(cls, name, base):
+    return "Item Class: %s\nRarity: Rare\n--------\n%s\n%s\n--------\n+25 to maximum life\n" % (cls, name, base)
+
+
+def test_worn_ring_goes_to_the_matching_or_free_ring_slot():
+    v = _gear_variant()
+    band = core.parse_item(read_fixture_text("Rings", "Armageddon Band", "Ruby Ring"))
+    grip = read_fixture_text("Rings", "Miracle Grip", "Iron Ring")
+    assert core.worn_slot(band, v, {}, None) == "Ring1:0", "first free ring slot"
+    assert core.worn_slot(band, v, {"Ring1:0": grip}, None) == "Ring2:0"
+    assert core.worn_slot(band, v, {"Ring1:0": grip, "Ring2:0": read_fixture_text(
+        "Rings", "Armageddon Band", "Ruby Ring").replace("+25", "+20")}, None) == "Ring2:0", \
+        "same name: the ring you already had there, updated"
+    both = {"Ring1:0": grip, "Ring2:0": read_fixture_text("Rings", "Other Ring", "Gold Ring")}
+    assert core.worn_slot(band, v, both, None) is None, "can't tell which hand: leave it to F7"
+
+
+def test_read_hotkey_asks_for_one_read():
+    import ui
+    assert "live_mode" not in core.DEFAULT_SETTINGS and core.DEFAULT_SETTINGS["hotkey_read"]
+    asked = []
+
+    class FakeReader:
+        def request(self):
+            asked.append(1)
+    ov = _bare_overlay(reader=None, q=queue.Queue(), screen_rect=lambda: None)
+    with _patched(ui.livemode, "start_reader", lambda q, exclude: FakeReader()):
+        ov.handle("hotkey", "read")
+        ov.handle("hotkey", "read")
+    assert asked == [1, 1]
+
+
+def test_screen_result_shows_hovered_and_saves_worn():
+    import ui
+    shown, msgs = [], []
+    ov = _bare_overlay(last_item=None, view="overview", equipped={}, variant=None,
+                       refresh=lambda: shown.append("refresh"), on_new_item_shown=lambda: shown.append("new"),
+                       message=lambda t, *a: msgs.append(t), visible=True)
+    ov.variant = lambda: _gear_variant()
+    worn = read_fixture_text("Body Armours", "Glyph Hide", "Tattered Robe")
+    hovered = "Item Class: Body Armours\nRarity: Magic\n--------\nSilk Robe\n"
+    ov.handle("screen", {"hovered": hovered, "worn": [(worn, None)]})
+    assert ov.last_item["name"] == "Silk Robe" and ov.view == "item" and "new" in shown
+    assert ov.equipped["BodyArmour1:0"] == worn
+    assert core.load_json(core.EQUIPPED_PATH, {})["BodyArmour1:0"] == worn
+    assert any("Glyph Hide" in m for m in msgs), msgs
+    msgs.clear()
+    ov.handle("screen", {"hovered": hovered, "worn": [(worn, None)]})     # same again: no re-save noise
+    assert not any("Saved" in m for m in msgs), msgs
+
+
+def test_personal_plugin_is_optional():
+    import ui
+    assert ui.load_plugin("no_such_personal_module") is None
+    assert ui.load_plugin("json") is None, "only modules that offer start/stop/add_menu count"
+
+
+def test_automatic_read_updates_without_popping_the_panel_open():
+    shown = []
+    ov = _bare_overlay(last_item=None, view="overview", equipped={}, visible=False,
+                       refresh=lambda: shown.append("refresh"), on_new_item_shown=lambda: shown.append("new"),
+                       toggle=lambda: shown.append("show"), message=lambda *a: None)
+    ov.variant = lambda: _gear_variant()
+    ov.handle("screen_auto", {"hovered": read("sword.txt"), "worn": []})
+    assert ov.last_item["name"] == "Storm Hunger" and shown == ["refresh"], shown
+
+
+def test_log_start_survives_low_memory():
+    path = os.path.join(tempfile.mkdtemp(), "Client.txt")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("x\n")
+    w = gamelog.LogWatcher(path)
+    import builtins
+    real_open = builtins.open
+
+    def no_memory(*a, **k):
+        raise MemoryError()
+    builtins.open = no_memory
+    try:
+        assert w.initial() == [], "out of memory: start without the act, don't crash"
+    finally:
+        builtins.open = real_open
+
+
+# ---- rings: the tooltip only says EQUIPPED; Shift shows both worn rings, top = left
+_RESTORED = {   # what the inspect-mode OCR dropped, as normal mode (Shift only) reads it
+    ("TO FIRE RESISTANCE", 256): "+29% TO FIRE RESISTANCE",
+    ("INCREASED RARITY OF ITEMS FOUND", 309): "7% INCREASED RARITY OF ITEMS FOUND",
+    ("TO FIRE RESISTANCE", 548): "+26% TO FIRE RESISTANCE",
+    ("ADDS 4(3-4) TO 7(5-8) TO ATTACKS", 601): "ADDS 4 TO 7 COLD DAMAGE TO ATTACKS",
+    ("TO LIGHTNING RESISTANCE", 470): "+10% TO LIGHTNING RESISTANCE",
+    ("TO FIRE RESISTANCE", 492): "+6% TO FIRE RESISTANCE",
+}
+
+
+def _ring_compare(restored=False):
+    lines = [dict(l) for l in _fixture("ring_compare_ocr.json")]
+    if restored:
+        for l in lines:
+            l["text"] = _RESTORED.get((l["text"], l["y"]), l["text"])
+    return lines
+
+
+def test_inspect_mode_class_line_is_understood():
+    tips = livemode.find_tooltips(_ring_compare())
+    assert [t["names"][0]["text"] for t in tips] == ["RUNE TURN", "ARMAGEDDON BAND", "MIRACLE GRIP"], tips
+    assert all(t["cls"] == "Rings" for t in tips)
+    assert [t["ilvl"] for t in tips] == [23, None, 20], "'IO' isn't a number: no item level"
+    assert [len(t["body"]) for t in tips] == [6, 7, 7], [[l["text"] for l in t["body"]] for t in tips]
+    text = livemode.tooltip_text(tips[0], "Rare")
+    assert "Item Level: 23" in text and core.parse_item(text)["ilvl"] == 23
+
+
+def test_two_worn_rings_top_is_the_left_ring():
+    res = livemode.read_screen(_ring_compare(restored=True), _measured)
+    assert core.parse_item(res["hovered"])["name"] == "Armageddon Band"
+    worn = [(core.parse_item(t)["name"], hint) for t, hint in res["worn"]]
+    assert worn == [("Rune Turn", 1), ("Miracle Grip", 2)], worn
+    v = _gear_variant()
+    eq = {"Ring1:0": read_fixture_text("Rings", "Armageddon Band", "Iron Ring"),
+          "Ring2:0": read_fixture_text("Rings", "Miracle Grip", "Ruby Ring")}
+    rune = core.parse_item(res["worn"][0][0])
+    assert core.worn_slot(rune, v, eq, 1) == "Ring1:0", "hint 1 = left ring, even though it's a new ring"
+    assert core.worn_slot(core.parse_item(res["worn"][1][0]), v, eq, 2) == "Ring2:0"
+
+
+def test_tooltips_that_lost_numbers_are_not_saved():
+    res = livemode.read_screen(_ring_compare(), _measured)
+    assert core.parse_item(res["hovered"])["name"] == "Armageddon Band"
+    assert res["worn"] == [], "inspect mode dropped numbers: saving would store wrong stats"
+    assert res["skipped"] == ["Rune Turn", "Miracle Grip"]
+
+
+def test_single_worn_ring_needs_shift_when_both_slots_hold_other_rings():
+    res = livemode.read_screen(_fixture("ring_worn_ocr.json"), _measured)
+    [(text, hint)] = res["worn"]
+    rune = core.parse_item(text)
+    assert rune["name"] == "Rune Turn" and hint is None
+    eq = {"Ring1:0": read_fixture_text("Rings", "Armageddon Band", "Iron Ring"),
+          "Ring2:0": read_fixture_text("Rings", "Miracle Grip", "Ruby Ring")}
+    assert core.worn_slot(rune, _gear_variant(), eq, None) is None
+    msgs = []
+    ov = _bare_overlay(last_item=None, view="item", equipped=dict(eq), visible=True,
+                       refresh=lambda: None, on_new_item_shown=lambda: None,
+                       message=lambda t, *a: msgs.append(t))
+    ov.variant = lambda: _gear_variant()
+    ov.handle("screen", res)
+    assert any("Shift" in m for m in msgs), msgs
+    msgs.clear()
+    res = livemode.read_screen(_ring_compare(), _measured)
+    assert res["hovered_damaged"]
+    ov.handle("screen", res)
+    assert any("Alt" in m and "Rune Turn" in m for m in msgs), "says why the worn rings weren't saved"
+    assert any("Armageddon Band" in m and "numbers" in m for m in msgs), "warns the comparison is incomplete"
+    assert not livemode.read_screen(_ring_compare(restored=True), _measured)["hovered_damaged"]
+
+
+# ---- flasks: the class line just says FLASK; OCR mangles the underlined word
+def _repaired(lines, fixes):
+    """Stand-in for livemode.repair: what the 2x re-read gives for these lines."""
+    return [dict(l, text=fixes.get(l["text"], l["text"])) for l in lines]
+
+
+def test_worn_flask_is_found_and_saved():
+    lines = _fixture("flask_worn_ocr.json")
+    [tip] = livemode.find_tooltips(lines)
+    assert tip["cls"] == "Mana Flasks", "'FLASK' (read as '?LASK') + MANA in the name"
+    assert tip["worn"], "'QUIPPED' is EQUIPPED with the E cut off"
+    body = [l["text"] for l in tip["body"]]
+    assert not any("BIND FLASKS" in t or "MONSTERS" in t for t in body), "flavour text isn't a mod"
+    assert tip["damaged"], "'INCREASED AMOUNT RECOVERED' lost its 44%"
+    fixed = _repaired(lines, {"INCREASED AMOUNT RECOVERED": "44% INCREASED AMOUNT RECOVERED"})
+    res = livemode.read_screen(fixed, _measured)
+    [(text, hint)] = res["worn"]
+    item = core.parse_item(text)
+    assert item["name"] == "Opaque Grand Mana Flask of the Foliage" and item["class"] == "Mana Flasks"
+    assert core.worn_slot(item, _gear_variant(), {}, hint) == "Flask1:1"
+    assert "44% increased amount recovered" in text.lower()
+
+
+def test_life_or_mana_from_what_it_recovers():
+    lines = [dict(l) for l in _fixture("flask_worn_ocr.json")]
+    for l in lines:
+        l["text"] = l["text"].replace("OPAQUE GRAND MANA FLASK OF THE FOLIAGE", "SPLENDID FLASK") \
+                             .replace("158 MANA", "300 LIFE")
+    [tip] = livemode.find_tooltips(lines)
+    assert tip["cls"] == "Life Flasks"
+
+
+def test_flask_compare_hovered_and_worn():
+    res = livemode.read_screen(_fixture("flask_compare_ocr.json"), _measured, cursor=(1080, 300))
+    assert core.parse_item(res["hovered"])["name"] == "Full-bodied Greater Mana Flask of the Doctor"
+    assert res["skipped"] == ["Opaque Grand Mana Flask of the Foliage"], "inspect mode lost the 44%"
+
+
+def test_repair_rereads_only_lines_that_lost_numbers():
+    lines = _fixture("flask_worn_ocr.json")
+    calls = []
+
+    def ocr(px, w, h):
+        calls.append((w, h))
+        return [{"text": "44% INCREASED AMOUNT RECOVERED", "x": 0, "y": 0, "w": 9, "h": 9}]
+    w, h = 1131, 576
+    out = livemode.repair(lines, bytes(4 * w * h), w, h, ocr)
+    assert len(calls) == 1, "one re-read, for the one damaged line"
+    assert calls[0][0] % 2 == 0 and calls[0][1] % 2 == 0, "the crop is enlarged 2x"
+    texts = [l["text"] for l in out]
+    assert "44% INCREASED AMOUNT RECOVERED" in texts and "INCREASED AMOUNT RECOVERED" not in texts
+    assert not livemode.find_tooltips(out)[0]["damaged"]
+    junk = livemode.repair(lines, bytes(4 * w * h), w, h, lambda *a: _fixture("helm_tooltip_ocr.json"))
+    assert [l["text"] for l in junk] == [l["text"] for l in lines], "a re-read that doesn't fit is ignored"
+
+
 if __name__ == "__main__":
     import traceback
     n, failed = 0, []

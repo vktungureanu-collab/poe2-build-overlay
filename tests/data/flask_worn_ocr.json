@@ -1,0 +1,187 @@
+{
+ "source": "Windows OCR of an in-game screenshot, 1131x576: hovering the worn mana flask (class line just says FLASK)",
+ "lines": [
+  {
+   "text": "OPAQUE GRAND MANA FLASK OF THE FOLIAGE",
+   "x": 620.0,
+   "y": 38.0,
+   "w": 430.0,
+   "h": 20.0,
+   "rgb": [
+    115,
+    133,
+    199
+   ],
+   "red": 0
+  },
+  {
+   "text": "\u00c9LASK",
+   "x": 814.0,
+   "y": 72.0,
+   "w": 44.0,
+   "h": 18.0,
+   "rgb": [
+    155,
+    154,
+    152
+   ],
+   "red": 0
+  },
+  {
+   "text": "RECOVERS 158 MANA OVER 2.50 SECONDS",
+   "x": 672.0,
+   "y": 98.0,
+   "w": 327.0,
+   "h": 15.0,
+   "rgb": [
+    159,
+    158,
+    164
+   ],
+   "red": 0
+  },
+  {
+   "text": "CONSUMES IO OF 75 CHARGES ON USE",
+   "x": 685.0,
+   "y": 121.0,
+   "w": 301.0,
+   "h": 15.0,
+   "rgb": [
+    162,
+    163,
+    161
+   ],
+   "red": 0
+  },
+  {
+   "text": "CURRENTLY HAS 75 CHARGES",
+   "x": 722.0,
+   "y": 143.0,
+   "w": 227.0,
+   "h": 15.0,
+   "rgb": [
+    160,
+    160,
+    159
+   ],
+   "red": 0
+  },
+  {
+   "text": "REQUIRES: LEVEL 16",
+   "x": 758.0,
+   "y": 174.0,
+   "w": 155.0,
+   "h": 16.0,
+   "rgb": [
+    177,
+    177,
+    173
+   ],
+   "red": 0
+  },
+  {
+   "text": "GAINS 0,15 CHARGES PER SECOND",
+   "x": 703.0,
+   "y": 204.0,
+   "w": 264.0,
+   "h": 16.0,
+   "rgb": [
+    149,
+    147,
+    199
+   ],
+   "red": 0
+  },
+  {
+   "text": "INCREASED AMOUNT RECOVERED",
+   "x": 724.0,
+   "y": 227.0,
+   "w": 261.0,
+   "h": 17.0,
+   "rgb": [
+    150,
+    148,
+    200
+   ],
+   "red": 0
+  },
+  {
+   "text": "BIND FLASKS TO BUTTONS TO DRINK DURING",
+   "x": 660.0,
+   "y": 258.0,
+   "w": 355.0,
+   "h": 14.0,
+   "rgb": [
+    154,
+    154,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "COMBAT TO REPLENISH LIFE OR MANA. REFILL AT",
+   "x": 645.0,
+   "y": 280.0,
+   "w": 386.0,
+   "h": 14.0,
+   "rgb": [
+    154,
+    154,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "WELLS OR BY KILLING MONSTERS.",
+   "x": 708.0,
+   "y": 302.0,
+   "w": 257.0,
+   "h": 14.0,
+   "rgb": [
+    154,
+    154,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "QUIPPED",
+   "x": 811.0,
+   "y": 334.0,
+   "w": 57.0,
+   "h": 13.0,
+   "rgb": [
+    190,
+    179,
+    144
+   ],
+   "red": 0
+  },
+  {
+   "text": "Unequip",
+   "x": 821.0,
+   "y": 369.0,
+   "w": 70.0,
+   "h": 19.0,
+   "rgb": [
+    173,
+    174,
+    154
+   ],
+   "red": 0
+  },
+  {
+   "text": "e Inspect",
+   "x": 900.0,
+   "y": 455.0,
+   "w": 100.0,
+   "h": 19.0,
+   "rgb": [
+    167,
+    167,
+    149
+   ],
+   "red": 0
+  }
+ ]
+}

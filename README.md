@@ -32,6 +32,7 @@ click **More info → Run anyway**. Run PoE2 in **Windowed Fullscreen**.
 | F8 | next act manually |
 | F9 | collapse / expand |
 | F10 | build check: which slots and stats are furthest from the guide, and what to upgrade next |
+| Ctrl+Alt+V (in game) | screen read: check the hovered item without copying it, and save what you wear (see below) |
 | Ctrl+Alt+L | lock: clicks go through the overlay to the game (press again to unlock) |
 | Ctrl + / Ctrl − / Ctrl 0 | bigger / smaller / default text (overlay focused) |
 
@@ -41,6 +42,24 @@ slot, text size, opacity, auto-collapse, move to a corner, updates).
 The first line of every item check answers the question: **▲ UPGRADE**, **▼ DOWNGRADE** or
 **● SIDEGRADE** against the item you saved as equipped (F7), with weapon DPS before → after,
 e.g. `▼ DOWNGRADE · DPS 44.3 → 24.0 (-20.3, -46%)`. The collapsed bar shows the same line.
+
+## Screen read (Ctrl+Alt+V)
+Hover an item and press **Ctrl+Alt+V**. The overlay reads the tooltip off the screen once, with
+Windows' built-in text recognition, and compares the item like a copied one. It also keeps your
+saved gear up to date without F7:
+- **Hold Shift** while you press it: the game shows your worn item next to the hovered one, and
+  the overlay saves that worn item.
+- **Hover something you wear** (its tooltip says *Equipped*): the overlay saves it.
+
+**Rings:** a worn ring's tooltip doesn't say which hand. Hold Shift over any ring in your bags:
+the game shows both worn rings (top = left, bottom = right) and the overlay saves both.
+**Flasks:** hover the flask you wear. Life or mana is worked out from the tooltip.
+
+Use Shift alone, not Alt: inspect mode shows value ranges, and text recognition then loses some
+numbers. Worn items read that way aren't saved, so wrong stats never get stored.
+
+The screen is read only when you press the key, never on a timer. GGG's third-party policy says
+reading the screen "may only be performed once per manual key press". Nothing is sent to the game.
 
 ## Controller (one button to check an item)
 The overlay never reads your controller and never sends keys to the game. Instead, let Steam
@@ -55,7 +74,7 @@ press **Ctrl+Alt+C** for you when you press a controller button:
 4. Hover an item and press the button. The overlay opens with the verdict line first, then folds
    back to the bar after the auto-collapse time (⋯ → Appearance).
 
-Do the same with **Ctrl+Alt+L** if you want a button for the lock.
+Do the same with **Ctrl+Alt+V** (screen read) or **Ctrl+Alt+L** (lock) if you want buttons for those.
 
 ## Adding builds
 - **Right-click → Add build from Mobalytics link…** and paste the guide URL. The app opens it in

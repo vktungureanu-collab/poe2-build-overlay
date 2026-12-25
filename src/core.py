@@ -39,6 +39,7 @@ DEFAULT_SETTINGS = {
     "hotkey_overview": "F10",
     "hotkey_lock": "Ctrl+Alt+L",
     "click_through": False,
+    "hotkey_read": "Ctrl+Alt+V",
     "auto_collapse_secs": 10,
     "collapsed": False,
     "auto_show_on_copy": True,
@@ -701,15 +702,43 @@ def build_impact(item, slot, variant, equipped):
     return now, build_fit(variant, trial)
 
 
+def worn_slot(item, variant, equipped, weapon_set=None):
+    """The equipped slot id for an item you wear (read off the screen), or None if unsure.
+
+    weapon_set is the slot hint: the weapon set for weapons; for rings and charms read
+    together, their position (1 = left ring / first charm).
+    Weapons go by weapon set (main hand unless it's an off-hand-only item); flasks by type;
+    rings and charms by position, else to the slot that holds the same item, else a free one.
+    """
+    c = (item.get("class") or "").lower()
+    if c in WEAPON_CLASSES or c in OFFHAND_ONLY:
+        return ("Offhand%d:0" if c in OFFHAND_ONLY else "Weapon%d:0") % (weapon_set or 1)
+    if c in ("life flasks", "mana flasks"):
+        return "Flask1:0" if c.startswith("life") else "Flask1:1"
+    if c == "charms":
+        candidates = ["Charm1:0", "Charm1:1", "Charm1:2"]
+    else:
+        candidates = ["%s:0" % inv for inv in CLASS_SLOTS.get(c, [])]
+    if len(candidates) <= 1:
+        return candidates[0] if candidates else None
+    if weapon_set and weapon_set <= len(candidates):
+        return candidates[weapon_set - 1]      # rings shown together: 1 = top = left ring
+    for cid in candidates:
+        old = cached_item(equipped.get(cid))
+        if old and old["name"] == item["name"]:
+            return cid
+    return next((cid for cid in candidates if not equipped.get(cid)), None)
+
+
 def build_overview(variant, equipped, top=6):
     out = []
     add = lambda t, tag="": out.append((t, tag))
     rows = build_state(variant, equipped)
     total_w = sum(r[3] for r in rows) or 1.0
     fit = sum(r[3] * r[4] for r in rows) / total_w
-    n_set = sum(1 for r in rows if r[1])
+    n_set = sum(1 for sl in variant["slots"] if equipped.get(sl["id"]))
     add("Build check · %s" % variant["label"], "title")
-    add("Overall guide fit %.0f%%   (%d of %d slots saved with F7)" % (fit, n_set, len(rows)),
+    add("Overall guide fit %.0f%%   (%d of %d slots saved with F7)" % (fit, n_set, len(variant["slots"])),
         "good" if fit >= 85 else ("warn" if fit >= 55 else "bad"))
 
     # ---- slots ranked by how much the whole build would gain
@@ -761,6 +790,21 @@ def build_overview(variant, equipped, top=6):
             "bad" if pct < 50 else "warn")
         if a["short"]:
             add("      fix on: " + ", ".join(a["short"][:5]), "dim")
+
+    # ---- everything saved, including slots the guide sets no targets for (flasks, charms)
+    add("", "")
+    add("Your gear:", "h")
+    ids = set()
+    for sl in variant["slots"]:
+        ids.add(sl["id"])
+        item = cached_item(equipped.get(sl["id"]))
+        add("   %-19s %s" % (sl["label"], item["name"] if item else "not saved (copy it, then F7)"),
+            "" if item else "dim")
+    for key in sorted(k for k in equipped if k not in ids):
+        item = cached_item(equipped.get(key))
+        if item:
+            inv = key.split(":", 1)[0]
+            add("   %-19s %s  (no guide slot)" % (SLOT_LABELS.get(inv, inv), item["name"]), "dim")
     return out, fit
 
 

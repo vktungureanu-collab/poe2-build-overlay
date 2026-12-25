@@ -1,0 +1,118 @@
+{
+ "source": "Windows OCR of an in-game vendor tooltip (Sorrow Crown, Visored Helm), 1462x717 crop",
+ "colours": {
+  "name": [
+   215,
+   195,
+   105
+  ],
+  "requires_red_px": 24
+ },
+ "lines": [
+  {
+   "text": "SORROW CROWN",
+   "x": 216,
+   "y": 146,
+   "w": 158,
+   "h": 17
+  },
+  {
+   "text": "VISORED HELM",
+   "x": 224,
+   "y": 169,
+   "w": 140,
+   "h": 17
+  },
+  {
+   "text": "HELMET",
+   "x": 264,
+   "y": 207,
+   "w": 65,
+   "h": 14
+  },
+  {
+   "text": "ARMOUR: 59",
+   "x": 247,
+   "y": 229,
+   "w": 99,
+   "h": 15
+  },
+  {
+   "text": "EVASION RATING: 51",
+   "x": 216,
+   "y": 252,
+   "w": 160,
+   "h": 15
+  },
+  {
+   "text": "REQUIRES: LEVEL 16, 15 STR, 15 DEX",
+   "x": 158,
+   "y": 283,
+   "w": 278,
+   "h": 16
+  },
+  {
+   "text": "10% INCREASED ARMOUR AND EVASION",
+   "x": 139,
+   "y": 314,
+   "w": 314,
+   "h": 14
+  },
+  {
+   "text": "+46 TO MAXIMUM LIFE",
+   "x": 207,
+   "y": 336,
+   "w": 178,
+   "h": 15
+  },
+  {
+   "text": "18% INCREASED CRITICAL HIT CHANCE",
+   "x": 143,
+   "y": 358,
+   "w": 306,
+   "h": 14
+  },
+  {
+   "text": "2.2 LIFE REGENERATION PER SECOND",
+   "x": 153,
+   "y": 381,
+   "w": 286,
+   "h": 14
+  },
+  {
+   "text": "Y Buy Item",
+   "x": 251,
+   "y": 468,
+   "w": 103,
+   "h": 19
+  },
+  {
+   "text": "Inspect",
+   "x": 256,
+   "y": 523,
+   "w": 56,
+   "h": 16
+  },
+  {
+   "text": "Compare",
+   "x": 256,
+   "y": 550,
+   "w": 70,
+   "h": 16
+  },
+  {
+   "text": "-9 Results Found d+% life\"",
+   "x": 113,
+   "y": 629,
+   "w": 457,
+   "h": 17
+  },
+  {
+   "text": "19",
+   "x": 1158,
+   "y": 418,
+   "w": 14,
+   "h": 12
+  }
+ ]
+}

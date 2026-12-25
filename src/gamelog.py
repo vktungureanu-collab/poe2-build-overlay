@@ -1,5 +1,7 @@
 """Follows PoE2's logs/Client.txt to know which act the player is in."""
 import os
+
+from core import log_error
 import re
 import sys
 
@@ -101,7 +103,9 @@ class LogWatcher:
                 fh.seek(max(0, size - 4 * 1024 * 1024))
                 text = fh.read().decode("utf-8", errors="ignore")
             self.pos = size
-        except OSError:
+        except (OSError, MemoryError) as e:     # locked file, or Windows out of memory
+            if isinstance(e, MemoryError):
+                log_error("read Client.txt", "out of memory; starting without the current act")
             return []
         ev = self._events(text)
         last_act = next((e for e in reversed(ev) if e[0] == "act"), None)

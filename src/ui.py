@@ -11,10 +11,24 @@ import importer
 import updater
 from core import (BUILDS_DIR, DEFAULT_SETTINGS, EQUIPPED_PATH, SETTINGS_PATH, build_overview,
                   build_report,
-                  ensure_data_dir, list_builds, resource_dir, load_build, load_json, log_error, parse_item, save_json)
+                  ensure_data_dir, list_builds, resource_dir, load_build, load_json, log_error, parse_item, save_json, SLOT_LABELS, worn_slot)
 from version import __version__
 from winsys import clipboard_seq, set_click_through, start_hotkeys
 
+import livemode
+
+
+def load_plugin(name="personal_autoread"):
+    """An optional local add-on (not part of the app): a module with start/stop/add_menu."""
+    try:
+        import importlib
+        mod = importlib.import_module(name)
+    except ImportError:
+        return None
+    except Exception as e:
+        log_error("plugin %s" % name, e)
+        return None
+    return mod if all(hasattr(mod, f) for f in ("start", "stop", "add_menu")) else None
 import theme
 import windowing
 
@@ -101,6 +115,9 @@ class Overlay:
         self.verdict = None
         self.pointer_inside = False
         self._collapse_timer = None
+        self.reader = None
+        self.plugin = load_plugin()
+        self._rect = None
         self.build_ui()
         self._bind_keys()
 
@@ -109,7 +126,8 @@ class Overlay:
                        "next_variant": self.settings["hotkey_next_variant"],
                        "collapse": self.settings["hotkey_collapse"],
                        "overview": self.settings.get("hotkey_overview", "F10"),
-                       "lock": self.settings.get("hotkey_lock", "Ctrl+Alt+L")}, self.q)
+                       "lock": self.settings.get("hotkey_lock", "Ctrl+Alt+L"),
+                       "read": self.settings.get("hotkey_read", "Ctrl+Alt+V")}, self.q)
         self.log = None
         self.log_status = ""
         self.setup_log()
@@ -250,6 +268,73 @@ class Overlay:
         except Exception:
             return 8
 
+    def _remember_rect(self, _e=None):
+        r = self.root
+        try:
+            x, y = r.winfo_rootx(), r.winfo_rooty()
+            self._rect = (x, y, x + r.winfo_width(), y + r.winfo_height())
+        except Exception:
+            self._rect = None
+
+    def screen_rect(self):
+        """Where the overlay is, so live mode ignores its own text. Safe from any thread."""
+        return self._rect
+
+    # ---- screen read (one read per key press: GGG's overlay rule)
+    def read_screen(self):
+        if self.reader is None:
+            self.reader = livemode.start_reader(self.q, exclude=self.screen_rect)
+        if self.reader is None:
+            self.message("Screen read only works on Windows.", "warn")
+            return
+        self.reader.request()
+
+    def on_screen_read(self, res, auto=False):
+        """Shows the hovered item and saves the items you wear that were on screen too.
+
+        auto: read without a key press (personal add-on): update quietly, don't pop open.
+        """
+        saved = []
+        variant = self.variant()
+        for text, wset in res.get("worn") or []:
+            item = parse_item(text)
+            if not item:
+                continue
+            sid = worn_slot(item, variant, self.equipped, wset)
+            if not sid:
+                if item["class"].lower() == "rings":
+                    self.message("Couldn't tell which hand %s is on: hold Shift over any ring in your "
+                                 "bags to update both rings." % item["name"], "warn")
+                else:
+                    self.message("Couldn't tell which slot %s is in: hold Shift over a %s in your bags, "
+                                 "or copy it and pick the slot." % (item["name"], item["class"].lower()),
+                                 "warn")
+                continue
+            if self.equipped.get(sid) == text:
+                continue
+            self.equipped[sid] = text
+            inv = sid.split(":")[0]
+            saved.append("%s (%s)" % (item["name"], SLOT_LABELS.get(inv, inv)))
+        if saved:
+            save_json(EQUIPPED_PATH, self.equipped)
+        hovered = parse_item(res.get("hovered") or "")
+        if hovered:
+            self.last_item = hovered
+            self.view = "item"
+            self.refresh()
+            if not auto:
+                if not self.visible and self.settings.get("auto_show_on_copy"):
+                    self.toggle()
+                self.on_new_item_shown()
+        if saved:
+            self.message("✔ Saved what you wear: " + ", ".join(saved), "good")
+        if hovered and res.get("hovered_damaged"):
+            self.message("Some numbers on %s couldn't be read (inspect mode, Alt), so this check may "
+                         "miss stats. Release Alt and read it again." % hovered["name"], "warn")
+        if res.get("skipped"):
+            self.message("Didn't save %s: inspect mode (Alt) hides some numbers from text recognition. "
+                         "Hold only Shift." % ", ".join(res["skipped"]), "warn")
+
     def _after_mapped(self):
         """Once the window exists on screen: keep it reachable, then apply the lock."""
         try:
@@ -265,6 +350,13 @@ class Overlay:
             log_error("keep on screen", e)
         if self.settings.get("click_through"):
             set_click_through(self.window_handle(), True)
+        self._remember_rect()
+        self.root.bind("<Configure>", self._remember_rect, add="+")
+        if self.plugin:
+            try:
+                self.plugin.start(self)
+            except Exception as e:
+                log_error("plugin start", e)
 
     # ---- click-through lock
     def window_handle(self):
@@ -584,6 +676,8 @@ class Overlay:
     def update_bar(self):
         auto = " (auto)" if self.settings.get("auto_act") and self.log else ""
         lock = "🔒 " if self.settings.get("click_through") else ""
+        if getattr(self, "plugin", None) and self.settings.get("auto_read"):
+            lock += "👁 "
         txt = lock + "%s  ·  %s%s" % (self.settings["build"] or "No build yet",
                                self.settings["variant"] or "–", auto)
         if self.settings.get("collapsed") and self.summary:
@@ -843,10 +937,16 @@ class Overlay:
                 self.toggle_overview()
             elif val == "lock":
                 self.toggle_click_through()
+            elif val == "read":
+                self.read_screen()
             elif val == "next_variant":
                 self.next_variant()
                 if not self.visible:
                     self.toggle()
+        elif kind == "screen":
+            self.on_screen_read(val)
+        elif kind == "screen_auto":
+            self.on_screen_read(val, auto=True)
         elif kind in ("error", "info"):
             self.message(val, "warn" if kind == "error" else "val")
         elif kind == "imported":
@@ -939,6 +1039,11 @@ class Overlay:
             mn.add_checkbutton(label=label, variable=v, onvalue=True, offvalue=False, command=command)
 
         m = menu(self.root)
+        if self.plugin:
+            try:
+                self.plugin.add_menu(m, self, check)
+            except Exception as e:
+                log_error("plugin menu", e)
 
         vm = menu(m)
         self._variant_var = tk.StringVar(master=self.root, value=s["variant"])
