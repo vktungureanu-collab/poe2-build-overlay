@@ -61,6 +61,13 @@ numbers. Worn items read that way aren't saved, so wrong stats never get stored.
 The screen is read only when you press the key, never on a timer. GGG's third-party policy says
 reading the screen "may only be performed once per manual key press". Nothing is sent to the game.
 
+## Auto read (optional, breaks GGG's rule)
+`src/personal_autoread.py` reads tooltips automatically, without a key press, while the game is
+in front. **This breaks GGG's "once per manual key press" rule; your account is the one at risk.**
+It's off by default, isn't in the installer, and works only when running from source
+(`python src\app.py`). Switch it on in the ⋯ menu: **👁 Auto read**. It warns once before it
+starts. Ctrl+Alt+V does the same within the rules.
+
 ## Controller (one button to check an item)
 The overlay never reads your controller and never sends keys to the game. Instead, let Steam
 press **Ctrl+Alt+C** for you when you press a controller button:
