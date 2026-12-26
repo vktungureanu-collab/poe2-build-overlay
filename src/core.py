@@ -517,17 +517,9 @@ def verdict(new_eval, new_item, old_item, slot):
 _VERDICT_SYMBOL = {"good": "▲", "bad": "▼", "warn": "●"}
 
 
-def compare_headline(item, variant, equipped, equip_key="F7"):
-    """One line answering "is this better than what I wear?" - (text, tag) or None.
-
-    'UPGRADE · DPS 44.3 → 61.2 (+16.9, +38%)' for weapons; key stat changes otherwise.
-    """
-    fits = fit_slots(item, variant)
-    if not fits:
-        return None
-    slot, ev = fits[0]
-    old_text = equipped.get(slot["id"])
-    old = parse_item(old_text) if old_text else None
+def _vs(item, slot, old, equip_key="F7"):
+    """(verdict symbol and parts, tag) for item against old in slot."""
+    ev = evaluate(item, slot)
     v, tag = verdict(ev, item, old, slot)
     nd = weapon_dps(item)
     od = weapon_dps(old) if old else None
@@ -550,7 +542,63 @@ def compare_headline(item, variant, equipped, equip_key="F7"):
                 if abs(a - b) > 1e-9:
                     changes.append("%s %+g" % (lab, round(a - b, 1)))
             parts.append(", ".join(changes[:3]) if changes else "same key stats")
+    return parts, tag
+
+
+def compare_headline(item, variant, equipped, equip_key="F7"):
+    """One line answering "is this better than what I wear?" - (text, tag) or None.
+
+    'UPGRADE · DPS 44.3 → 61.2 (+16.9, +38%)' for weapons; key stat changes otherwise.
+    """
+    fits = fit_slots(item, variant)
+    if not fits:
+        return None
+    slot, _ = fits[0]
+    old_text = equipped.get(slot["id"])
+    parts, tag = _vs(item, slot, parse_item(old_text) if old_text else None, equip_key)
     return "%s %s" % (_VERDICT_SYMBOL.get(tag, "●"), " · ".join(parts)), tag
+
+
+_HANDS = ("Ring1", "Ring2")
+
+
+def ring_headlines(item, variant, equipped, equip_key="F7"):
+    """A ring against both rings you wear: [summary, left, right] as (text, tag), or None.
+
+    Each hand uses the guide's slot for it, or the guide's best ring slot if it lists one only.
+    """
+    if (item.get("class") or "").lower() != "rings":
+        return None
+    fits = fit_slots(item, variant)
+    if not fits:
+        return None
+    sides, better, worse = [], [], 0
+    for inv in _HANDS:
+        slot = next((s for s, _ in fits if s["inv"] == inv), None) or dict(fits[0][0], id=inv + ":0", inv=inv)
+        label = SLOT_LABELS[inv]
+        old_text = equipped.get(slot["id"])
+        old = parse_item(old_text) if old_text else None
+        if old is None:
+            sides.append(("● %s: nothing saved (%s saves one)" % (label, equip_key), "dim"))
+            continue
+        parts, tag = _vs(item, slot, old, equip_key)
+        if tag == "good":
+            better.append("%s (%s)" % (label, old["name"]))
+        worse += tag == "bad"
+        sides.append(("%s %s (%s): %s" % (_VERDICT_SYMBOL.get(tag, "●"), label, old["name"],
+                                          " · ".join(parts)), tag))
+    saved = sum(1 for _, tag in sides if tag != "dim")
+    if not saved:
+        return None
+    if len(better) == 2:
+        head = ("▲ Better than both your rings", "good")
+    elif better:
+        head = ("▲ Better than your %s" % better[0], "good")
+    elif worse == saved:
+        head = ("▼ Worse than %s" % ("both your rings" if saved == 2 else "your saved ring"), "bad")
+    else:
+        head = ("● About the same as your rings", "warn")
+    return [head] + sides
 
 
 def build_report(item, variant, equipped):
@@ -559,9 +607,12 @@ def build_report(item, variant, equipped):
     add = lambda t, tag="": out.append((t, tag))
     title = item["name"] if item["name"] == item["base"] else "%s  (%s)" % (item["name"], item["base"])
     add(title, "title")
-    head = compare_headline(item, variant, equipped)
-    if head:
-        add(head[0], (head[1], "headline"))      # the answer first; details follow
+    heads = ring_headlines(item, variant, equipped)
+    if not heads:
+        head = compare_headline(item, variant, equipped)
+        heads = [head] if head else []
+    for text, tag in heads:                       # the answer first; details follow
+        add(text, (tag, "headline"))
     sub = "%s · %s" % (item["class"], item["rarity"])
     if item["req_level"]:
         sub += " · req lvl %d" % item["req_level"]

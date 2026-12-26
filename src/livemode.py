@@ -16,7 +16,10 @@ import sys
 import threading
 import queue
 
-from core import SEPARATOR, log_error
+import os
+import time
+
+from core import DATA_DIR, SEPARATOR, log_error
 
 RED_MIN_PX = 8           # this many red pixels in "Requires" = a requirement isn't met
 
@@ -36,9 +39,41 @@ CLASS_NAMES = {
 }
 _PROP = re.compile(r"^[A-Z][A-Z' ]+: ")
 _EMPTY_PROP = re.compile(r"^[A-Z][A-Z' ]+:\W*$")     # "ENERGY SHIELD:'" - the value was misread
-_FLAVOUR = re.compile(r"BIND FLASKS|REPLENISH LIFE OR MANA|REFILL AT|^WELLS OR|^MONSTERS\W*$")
+_FLAVOUR = re.compile(r"BIND F?LASKS?|TO BUTTONS TO DRINK|REPLENISH LIFE OR MANA|REFILL AT|^WELLS OR"
+                      r"|^MONSTERS\W*$")
+_RANGE = re.compile(r"\(\s*\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?\s*\)")   # "(20-30)" after a roll
 _WORN = re.compile(r"^E?QUIPPED")             # the E is sometimes cut off
-_STOP = re.compile(r"buy item|results found|^(un)?equip$|^(inspect|compare)$", re.I)
+_STOP = re.compile(r"buy item|results found|^(un)?equip\b|^(inspect|compare)$", re.I)   # "Equip Y Stash"
+# a re-read counts only if it starts with a whole roll: "+29(20-30)%", "44%", "ADDS 4 ..." (not "41-45)%")
+_WHOLE = re.compile(r"^([+-]?\d+(?:[.,]\d+)?(?:\(\s*[\d.]+\s*-\s*[\d.]+\s*\))?%?\s|ADDS\s|GAINS?\s)")
+_ELEMENTS = {"C": "COLD", "F": "FIRE", "L": "LIGHTNING", "P": "PHYSICAL"}   # no chaos damage to attacks
+_ADDS = re.compile(r"^(ADDS\s+\S+\s+TO\s+\S+)\s+(.+?)\s+(TO ATTACKS)$")
+# "% increased ... found" on gear is only ever Rarity of Items, whose keyword frame garbles it
+_FOUND = re.compile(r"^(\S+\s+INCREASED)\s+(.*?)\s*(FOUND)$")
+
+
+def fix_damage_word(text):
+    """The keyword frame garbles one word: 'ADDS 4 TO 7 C@G?GAGE TO ATTACKS' -> '... COLD DAMAGE ...'.
+
+    The damage type is taken from the garbled word's first letter; with none, nothing is guessed.
+    """
+    m = _ADDS.match(text.strip())
+    if not m:
+        return text
+    head, mid, tail = m.groups()
+    if mid.split()[0] in _ELEMENTS.values() and "DAMAGE" in mid:
+        return text
+    elem = _ELEMENTS.get(mid[:1].upper())
+    return "%s %s DAMAGE %s" % (head, elem, tail) if elem else text
+
+
+def fix_framed(text):
+    """Puts back the words a keyword frame garbles: damage types, and 'RARITY OF ITEMS' before FOUND."""
+    text = fix_damage_word(text)
+    m = _FOUND.match(text.strip())
+    if m and m.group(2) != "RARITY OF ITEMS":
+        return "%s RARITY OF ITEMS %s" % (m.group(1), m.group(3))
+    return text
 
 
 def _norm(text):
@@ -139,7 +174,8 @@ def find_tooltips(lines, exclude=None):
                 break                                   # the last line: a stacked tooltip may follow
             if _EMPTY_PROP.match(text.upper()) or _FLAVOUR.search(_norm(text)):
                 continue
-            body.append(l)
+            fixed = fix_framed(text)
+            body.append(l if fixed == text else dict(l, text=fixed))
         if cls == "Flasks":
             cls = _flask_kind(names, body)
         part = names + [anchor] + body
@@ -148,10 +184,10 @@ def find_tooltips(lines, exclude=None):
                max(l["x"] + l["w"] for l in part), max(l["y"] + l["h"] for l in part))
         req = next((l for l in body if _norm(l["text"]).startswith("REQUIRES")), None)
         # inspect mode (Alt) shows ranges; OCR then drops some numbers ("TO FIRE RESISTANCE")
-        damaged = any(_LOST_NUMBER.search(_norm(l["text"])) for l in body
-                      if not _PROP.match(l["text"].strip().upper()))
+        lost = [_norm(l["text"]) for l in body if _lost_number(l)]
         tips.append({"names": names, "cls": cls, "body": body, "requires": req, "ilvl": ilvl,
-                     "worn": worn, "weapon_set": wset, "box": box, "damaged": damaged})
+                     "worn": worn, "weapon_set": wset, "box": box, "damaged": bool(lost),
+                     "lost": lost})
     return tips
 
 
@@ -160,31 +196,55 @@ def _lost_number(line):
     return bool(_LOST_NUMBER.search(_norm(t))) and not _PROP.match(t)
 
 
-def repair(lines, px, w, h, ocr, scale=2, most=12):
-    """Re-read, enlarged, the lines whose number OCR dropped ("INCREASED AMOUNT RECOVERED").
+# (enlarge, grey + contrast, room on the left), tried in order until one reads the number
+_TRIES = ((3, False, 140), (2, False, 140), (4, False, 140), (3, True, 140), (2, True, 140), (6, False, 100))
 
-    Works for normal tooltips; with Alt (ranges shown) the number usually stays lost.
-    A re-read is used only if it is one line ending in the same word, now with its number.
+
+def _crop(px, w, h, line, scale, grey, pad=140):
+    """The line's area (plus room on the left, where the lost number sits), enlarged."""
+    lx, ly, lw, lh = (int(round(line[k])) for k in ("x", "y", "w", "h"))
+    x0, x1 = max(0, lx - pad), min(w, lx + lw + 20)
+    y0, y1 = max(0, ly - 6), min(h, ly + lh + 6)
+    rows = []
+    for y in range(y0, y1):
+        row = px[(y * w + x0) * 4:(y * w + x1) * 4]
+        if grey:                                        # dark text on white, brightness doubled
+            out = bytearray()
+            for i in range(0, len(row), 4):
+                v = 255 - min(255, max(row[i], row[i + 1], row[i + 2]) * 2)
+                out += bytes((v, v, v, 255)) * scale
+            row = bytes(out)
+        else:
+            row = b"".join(row[i:i + 4] * scale for i in range(0, len(row), 4))
+        rows += [row] * scale
+    return b"".join(rows), (x1 - x0) * scale, (y1 - y0) * scale
+
+
+def repair(lines, px, w, h, ocr, most=30):   # three ring tooltips can lose 15+
+    """Re-read the lines whose number OCR dropped ("TO FIRE RESISTANCE"), cropped and enlarged.
+
+    Tries a few clean-ups and keeps the first read that is one line, ends in the same word and
+    now has its number. Lines that stay unreadable are left as they are (and marked damaged).
     """
     out, done = [], 0
     for l in lines or []:
-        if done < most and _lost_number(l):
+        if done < most and _lost_number(l) and not _FLAVOUR.search(_norm(l["text"])):
             done += 1
-            lx, ly, lw, lh = (int(round(l[k])) for k in ("x", "y", "w", "h"))
-            x0, x1 = max(0, lx - 120), min(w, lx + lw + 20)
-            y0, y1 = max(0, ly - 6), min(h, ly + lh + 6)
-            rows = []
-            for y in range(y0, y1):
-                row = px[(y * w + x0) * 4:(y * w + x1) * 4]
-                big = b"".join(row[i:i + 4] * scale for i in range(0, len(row), 4))
-                rows += [big] * scale
-            got = ocr(b"".join(rows), (x1 - x0) * scale, (y1 - y0) * scale) if rows else []
-            if len(got) == 1:
-                new = got[0]["text"].strip()
-                old_last = _norm(l["text"]).split()[-1:]
-                if (not _lost_number({"text": new}) and _norm(new).split()[-1:] == old_last
+            old_last = _norm(l["text"]).split()[-1:]
+            for scale, grey, pad in _TRIES:
+                data, cw, ch = _crop(px, w, h, l, scale, grey, pad)
+                got = ocr(data, cw, ch) if cw and ch else []
+                new = next((g["text"].strip() for g in got
+                            if _norm(g["text"]).split()[-1:] == old_last), None)
+                # a keyword frame can split the line in two pieces: join them left to right
+                joined = " ".join(g["text"].strip() for g in sorted(got, key=lambda g: g["x"]))
+                if (len(got) > 1 and _norm(joined).split()[-1:] == old_last
+                        and not (new and _WHOLE.match(new.upper()))):
+                    new = joined
+                if (new and _WHOLE.match(new.upper()) and not _lost_number({"text": fix_framed(new)})
                         and len(new) > len(l["text"].strip())):
                     l = dict(l, text=new)
+                    break
         out.append(l)
     return out
 
@@ -228,7 +288,7 @@ def tooltip_text(tip, rarity, cannot_use=False):
     if props:
         out += [p.title() for p in props]
         out.append(SEPARATOR)
-    out += [m[:1] + m[1:].lower() for m in mods]
+    out += [m[:1] + m[1:].lower() for m in (_RANGE.sub("", m) for m in mods)]
     return "\n".join(out) + "\n"
 
 
@@ -255,7 +315,8 @@ def read_screen(lines, sample, cursor=None, exclude=None):
     """
     tips = find_tooltips(lines, exclude)
     if not tips:
-        return {"hovered": None, "hovered_damaged": False, "worn": [], "skipped": []}
+        return {"hovered": None, "hovered_damaged": False, "hovered_lost": [], "worn": [], "skipped": [],
+                "lost": []}
     if len(tips) == 1:
         hovered = tips[0]
     elif cursor:
@@ -269,14 +330,37 @@ def read_screen(lines, sample, cursor=None, exclude=None):
         if len(same) >= 2:
             hints.update({id(t): i + 1 for i, t in enumerate(same)})
     return {"hovered": _tip_text(hovered, sample), "hovered_damaged": hovered["damaged"],
+            "hovered_lost": hovered["lost"],
             "worn": [(_tip_text(t, sample), t["weapon_set"] or hints.get(id(t)))
                      for t in worn if not t["damaged"]],
-            "skipped": [_title(t["names"][0]["text"]) for t in worn if t["damaged"]]}
+            "skipped": [_title(t["names"][0]["text"]) for t in worn if t["damaged"]],
+            "lost": ["%s: %s" % (_title(t["names"][0]["text"]), line)
+                     for t in worn if t["damaged"] for line in t["lost"]]}
 
 
 def read_tooltip(lines, sample, exclude=None):
     """OCR lines -> the hovered item's text, or None."""
     return read_screen(lines, sample, None, exclude)["hovered"]
+
+
+_last_saved = [0.0]
+
+
+def save_failed_frame(px, w, h, res, every=5.0):
+    """Keeps the capture of a read that lost numbers (one file, overwritten) so it can be fixed."""
+    if not (res.get("hovered_damaged") or res.get("skipped")):
+        return
+    now = time.time()
+    if now - _last_saved[0] < every:
+        return
+    _last_saved[0] = now
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(os.path.join(DATA_DIR, "failed_read.bgra"), "wb") as fh:
+            fh.write(b"%d %d\n" % (w, h))
+            fh.write(bytes(px))
+    except OSError as e:
+        log_error("save failed read", e)
 
 
 class Sampler:
@@ -330,6 +414,7 @@ class ScreenReader:
             if cur:
                 cur = (cur[0] - ox, cur[1] - oy)
             res = read_screen(lines, self.sampler(px, w, h), cur, ex)
+            save_failed_frame(px, w, h, res)
             if not res["hovered"]:
                 self.q.put(("info", "Screen read: no item tooltip on screen. Hover an item, then press the key."))
                 return

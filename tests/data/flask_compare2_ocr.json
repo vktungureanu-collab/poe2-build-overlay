@@ -1,0 +1,413 @@
+{
+ "source": "Windows OCR of an in-game screenshot, 1515x642: compare view: worn Opaque Grand Mana Flask left ('Flasks' in the flavour text framed), hovered Sustained Giant Mana Flask right",
+ "lines": [
+  {
+   "text": "PREFIX",
+   "x": 71.0,
+   "y": 329.0,
+   "w": 43.0,
+   "h": 11.0,
+   "rgb": [
+    162,
+    162,
+    161
+   ],
+   "red": 0
+  },
+  {
+   "text": "SUFFIX",
+   "x": 71.0,
+   "y": 351.0,
+   "w": 44.0,
+   "h": 12.0,
+   "rgb": [
+    161,
+    161,
+    160
+   ],
+   "red": 0
+  },
+  {
+   "text": "4.",
+   "x": 308.0,
+   "y": 131.0,
+   "w": 7.0,
+   "h": 10.0,
+   "rgb": [
+    0,
+    0,
+    0
+   ],
+   "red": 0
+  },
+  {
+   "text": "OPAQUE GRAND MANA FLASK OF THE FOLIAGE",
+   "x": 133.0,
+   "y": 163.0,
+   "w": 430.0,
+   "h": 20.0,
+   "rgb": [
+    117,
+    134,
+    196
+   ],
+   "red": 0
+  },
+  {
+   "text": "FLASK: ITEM LEVEL 18",
+   "x": 265.0,
+   "y": 201.0,
+   "w": 168.0,
+   "h": 14.0,
+   "rgb": [
+    187,
+    187,
+    183
+   ],
+   "red": 0
+  },
+  {
+   "text": "RECOVERS 158 MANA OVER 2.50 SECONDS",
+   "x": 185.0,
+   "y": 223.0,
+   "w": 327.0,
+   "h": 15.0,
+   "rgb": [
+    159,
+    159,
+    165
+   ],
+   "red": 0
+  },
+  {
+   "text": "CONSUMES IO OF 75 CHARGES ON USE",
+   "x": 198.0,
+   "y": 246.0,
+   "w": 301.0,
+   "h": 15.0,
+   "rgb": [
+    162,
+    162,
+    161
+   ],
+   "red": 0
+  },
+  {
+   "text": "CURRENTLY HAS 75 CHARGES",
+   "x": 235.0,
+   "y": 268.0,
+   "w": 227.0,
+   "h": 15.0,
+   "rgb": [
+    159,
+    160,
+    159
+   ],
+   "red": 0
+  },
+  {
+   "text": "REQUIRES: LEVEL 16",
+   "x": 271.0,
+   "y": 299.0,
+   "w": 155.0,
+   "h": 16.0,
+   "rgb": [
+    176,
+    176,
+    174
+   ],
+   "red": 0
+  },
+  {
+   "text": "INCREASED AMOUNT RECOVERED",
+   "x": 281.0,
+   "y": 330.0,
+   "w": 261.0,
+   "h": 14.0,
+   "rgb": [
+    152,
+    150,
+    198
+   ],
+   "red": 0
+  },
+  {
+   "text": "GAINS 0.15 CHARGES PER SECOND",
+   "x": 233.0,
+   "y": 352.0,
+   "w": 264.0,
+   "h": 15.0,
+   "rgb": [
+    151,
+    149,
+    198
+   ],
+   "red": 0
+  },
+  {
+   "text": "TO BUTTONS TO DRINK DURING",
+   "x": 279.0,
+   "y": 385.0,
+   "w": 249.0,
+   "h": 12.0,
+   "rgb": [
+    154,
+    154,
+    154
+   ],
+   "red": 0
+  },
+  {
+   "text": "COMBAT TO REPLENISH LIFE OR MANA. REFILL AT",
+   "x": 158.0,
+   "y": 405.0,
+   "w": 386.0,
+   "h": 14.0,
+   "rgb": [
+    155,
+    153,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "WELLS OR BY KILLING MONSTERS.",
+   "x": 221.0,
+   "y": 427.0,
+   "w": 257.0,
+   "h": 14.0,
+   "rgb": [
+    154,
+    154,
+    154
+   ],
+   "red": 0
+  },
+  {
+   "text": "EQUIPPED",
+   "x": 316.0,
+   "y": 457.0,
+   "w": 65.0,
+   "h": 15.0,
+   "rgb": [
+    192,
+    179,
+    142
+   ],
+   "red": 0
+  },
+  {
+   "text": "T8",
+   "x": 607.0,
+   "y": 330.0,
+   "w": 19.0,
+   "h": 14.0,
+   "rgb": [
+    160,
+    157,
+    156
+   ],
+   "red": 0
+  },
+  {
+   "text": "PREFIX",
+   "x": 653.0,
+   "y": 332.0,
+   "w": 43.0,
+   "h": 11.0,
+   "rgb": [
+    163,
+    162,
+    160
+   ],
+   "red": 0
+  },
+  {
+   "text": "SUSTAINED GIANT MANA FLASK",
+   "x": 842.0,
+   "y": 166.0,
+   "w": 296.0,
+   "h": 17.0,
+   "rgb": [
+    115,
+    133,
+    197
+   ],
+   "red": 0
+  },
+  {
+   "text": "FLASK: ITEM LEVEL 25",
+   "x": 906.0,
+   "y": 204.0,
+   "w": 167.0,
+   "h": 15.0,
+   "rgb": [
+    187,
+    186,
+    183
+   ],
+   "red": 0
+  },
+  {
+   "text": "RECOVERS 165 MANA OVER 3.50 SECONDS",
+   "x": 827.0,
+   "y": 227.0,
+   "w": 327.0,
+   "h": 15.0,
+   "rgb": [
+    166,
+    164,
+    163
+   ],
+   "red": 0
+  },
+  {
+   "text": "CONSUMES IO OF 75 CHARGES ON USE",
+   "x": 839.0,
+   "y": 249.0,
+   "w": 301.0,
+   "h": 15.0,
+   "rgb": [
+    163,
+    162,
+    161
+   ],
+   "red": 0
+  },
+  {
+   "text": "CURRENTLY HAS O CHARGES",
+   "x": 881.0,
+   "y": 271.0,
+   "w": 218.0,
+   "h": 14.0,
+   "rgb": [
+    158,
+    158,
+    157
+   ],
+   "red": 0
+  },
+  {
+   "text": "REQUIRES: LEVEL 23",
+   "x": 913.0,
+   "y": 302.0,
+   "w": 154.0,
+   "h": 16.0,
+   "rgb": [
+    177,
+    176,
+    174
+   ],
+   "red": 0
+  },
+  {
+   "text": "MORE RECOVERY IF USED WHILE ON LOW MANA",
+   "x": 865.0,
+   "y": 333.0,
+   "w": 379.0,
+   "h": 14.0,
+   "rgb": [
+    151,
+    148,
+    201
+   ],
+   "red": 0
+  },
+  {
+   "text": "BIND FLASKS TO BUTTONS TO DRINK DURING",
+   "x": 814.0,
+   "y": 362.0,
+   "w": 355.0,
+   "h": 16.0,
+   "rgb": [
+    154,
+    153,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "COMBAT TO REPLENISH LIFE OR MANA. REFILL AT",
+   "x": 799.0,
+   "y": 386.0,
+   "w": 386.0,
+   "h": 14.0,
+   "rgb": [
+    154,
+    154,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "WELLS OR BY KILLING MONSTERS.",
+   "x": 862.0,
+   "y": 408.0,
+   "w": 257.0,
+   "h": 14.0,
+   "rgb": [
+    154,
+    154,
+    153
+   ],
+   "red": 0
+  },
+  {
+   "text": "Equip",
+   "x": 988.0,
+   "y": 446.0,
+   "w": 45.0,
+   "h": 19.0,
+   "rgb": [
+    173,
+    175,
+    155
+   ],
+   "red": 0
+  },
+  {
+   "text": "35,249",
+   "x": 1266.0,
+   "y": 610.0,
+   "w": 48.0,
+   "h": 15.0,
+   "rgb": [
+    0,
+    0,
+    0
+   ],
+   "red": 0
+  }
+ ],
+ "repaired": [
+  "PREFIX",
+  "SUFFIX",
+  "4.",
+  "OPAQUE GRAND MANA FLASK OF THE FOLIAGE",
+  "FLASK: ITEM LEVEL 18",
+  "RECOVERS 158 MANA OVER 2.50 SECONDS",
+  "CONSUMES IO OF 75 CHARGES ON USE",
+  "CURRENTLY HAS 75 CHARGES",
+  "REQUIRES: LEVEL 16",
+  "INCREASED AMOUNT RECOVERED",
+  "GAINS 0.15 CHARGES PER SECOND",
+  "BIND LASK TO BUTTONS TO DRINK DURING",
+  "COMBAT TO REPLENISH LIFE OR MANA. REFILL AT",
+  "WELLS OR BY KILLING MONSTERS.",
+  "EQUIPPED",
+  "T8",
+  "PREFIX",
+  "SUSTAINED GIANT MANA FLASK",
+  "FLASK: ITEM LEVEL 25",
+  "RECOVERS 165 MANA OVER 3.50 SECONDS",
+  "CONSUMES IO OF 75 CHARGES ON USE",
+  "CURRENTLY HAS O CHARGES",
+  "REQUIRES: LEVEL 23",
+  "51(51-60)% MORE RECOVERY IF USED WHILE ON Low MANA",
+  "BIND FLASKS TO BUTTONS TO DRINK DURING",
+  "COMBAT TO REPLENISH LIFE OR MANA. REFILL AT",
+  "WELLS OR BY KILLING MONSTERS.",
+  "Equip",
+  "35,249"
+ ]
+}

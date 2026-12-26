@@ -53,10 +53,12 @@ saved gear up to date without F7:
 
 **Rings:** a worn ring's tooltip doesn't say which hand. Hold Shift over any ring in your bags:
 the game shows both worn rings (top = left, bottom = right) and the overlay saves both.
+A new ring is then checked against both: one verdict per hand, plus a line saying which one it beats.
 **Flasks:** hover the flask you wear. Life or mana is worked out from the tooltip.
 
-Use Shift alone, not Alt: inspect mode shows value ranges, and text recognition then loses some
-numbers. Worn items read that way aren't saved, so wrong stats never get stored.
+Value ranges (inspect mode, and the controller's compare view) make text recognition drop some
+numbers; the overlay re-reads those lines closer up. An item whose numbers still can't be read
+isn't saved, so wrong stats never get stored, and the line is written to `overlay.log`.
 
 The screen is read only when you press the key, never on a timer. GGG's third-party policy says
 reading the screen "may only be performed once per manual key press". Nothing is sent to the game.

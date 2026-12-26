@@ -51,6 +51,7 @@ class AutoReader:
             if cur:
                 cur = (cur[0] - ox, cur[1] - oy)
             res = livemode.read_screen(lines, self.sampler(px, w, h), cur, ex)
+            livemode.save_failed_frame(px, w, h, res)
             if not res["hovered"]:
                 self._last = None                       # tooltip gone: the same item may come back
                 return

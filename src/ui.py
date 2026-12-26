@@ -318,6 +318,12 @@ class Overlay:
         if saved:
             save_json(EQUIPPED_PATH, self.equipped)
         hovered = parse_item(res.get("hovered") or "")
+        if hovered and res.get("hovered_damaged"):
+            log_error("screen read", "%s, unreadable: %s" % (hovered["name"], "; ".join(res.get("hovered_lost") or [])))
+        if hovered and auto and res.get("hovered_damaged"):
+            self.message("Couldn't read every number on %s, so the check wasn't updated. Move off it and "
+                         "back, or press Ctrl+Alt+V." % hovered["name"], "warn")
+            hovered = None
         if hovered:
             self.last_item = hovered
             self.view = "item"
@@ -326,14 +332,18 @@ class Overlay:
                 if not self.visible and self.settings.get("auto_show_on_copy"):
                     self.toggle()
                 self.on_new_item_shown()
+            else:
+                self.restart_collapse_timer()          # don't pop open, but do fold back later
         if saved:
             self.message("✔ Saved what you wear: " + ", ".join(saved), "good")
         if hovered and res.get("hovered_damaged"):
-            self.message("Some numbers on %s couldn't be read (inspect mode, Alt), so this check may "
-                         "miss stats. Release Alt and read it again." % hovered["name"], "warn")
+            self.message("Some numbers on %s couldn't be read, so this check may miss stats. "
+                         "Hover it again to re-read." % hovered["name"], "warn")
         if res.get("skipped"):
-            self.message("Didn't save %s: inspect mode (Alt) hides some numbers from text recognition. "
-                         "Hold only Shift." % ", ".join(res["skipped"]), "warn")
+            log_error("screen read", "didn't save, unreadable: " + "; ".join(res.get("lost") or res["skipped"]))
+            self.message("Didn't save %s: some numbers couldn't be read, and wrong stats would be "
+                         "saved. Hover again, or copy it (Ctrl+Alt+C) and press F7." % ", ".join(res["skipped"]),
+                         "warn")
 
     def _after_mapped(self):
         """Once the window exists on screen: keep it reachable, then apply the lock."""
@@ -352,6 +362,7 @@ class Overlay:
             set_click_through(self.window_handle(), True)
         self._remember_rect()
         self.root.bind("<Configure>", self._remember_rect, add="+")
+        self.restart_collapse_timer()                 # open at start: fold back like after a copy
         if self.plugin:
             try:
                 self.plugin.start(self)
@@ -395,6 +406,15 @@ class Overlay:
         if self.settings.get("collapsed"):
             self.toggle_collapse()
         self._collapse_timer = self.root.after(int(secs * 1000), self._auto_collapse_due)
+
+    def restart_collapse_timer(self):
+        """If the panel is open, fold it back to the bar after the auto-collapse delay."""
+        if self._collapse_timer:
+            self.root.after_cancel(self._collapse_timer)
+            self._collapse_timer = None
+        secs = self.settings.get("auto_collapse_secs") or 0
+        if secs > 0 and not self.settings.get("collapsed"):
+            self._collapse_timer = self.root.after(int(secs * 1000), self._auto_collapse_due)
 
     def _auto_collapse_due(self):
         self._collapse_timer = None

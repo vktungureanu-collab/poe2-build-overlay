@@ -1,0 +1,762 @@
+{
+"lines": [
+{
+"text": "@ Plants Abyssal Lich Leagu",
+"x": 17.0,
+"y": 19.0,
+"w": 235.0,
+"h": 18.0,
+"rgb": [
+204,
+190,
+159
+],
+"red": 0
+},
+{
+"text": "LVI 28",
+"x": 93.0,
+"y": 64.0,
+"w": 63.0,
+"h": 21.0,
+"rgb": [
+0,
+0,
+0
+],
+"red": 0
+},
+{
+"text": "@ Toggle Chat",
+"x": 19.0,
+"y": 932.0,
+"w": 129.0,
+"h": 21.0,
+"rgb": [
+151,
+151,
+147
+],
+"red": 0
+},
+{
+"text": "@ Toggle Weapon Set",
+"x": 19.0,
+"y": 964.0,
+"w": 190.0,
+"h": 21.0,
+"rgb": [
+152,
+151,
+146
+],
+"red": 0
+},
+{
+"text": "+ Reset",
+"x": 46.0,
+"y": 998.0,
+"w": 88.0,
+"h": 14.0,
+"rgb": [
+151,
+150,
+144
+],
+"red": 0
+},
+{
+"text": "@ Move",
+"x": 19.0,
+"y": 1027.0,
+"w": 156.0,
+"h": 20.0,
+"rgb": [
+149,
+146,
+134
+],
+"red": 0
+},
+{
+"text": "ACT 2 (auto)",
+"x": 277.0,
+"y": 21.0,
+"w": 100.0,
+"h": 15.0,
+"rgb": [
+206,
+193,
+162
+],
+"red": 0
+},
+{
+"text": "IMPLICIT",
+"x": 335.0,
+"y": 559.0,
+"w": 59.0,
+"h": 12.0,
+"rgb": [
+165,
+161,
+159
+],
+"red": 0
+},
+{
+"text": "PREFIX",
+"x": 335.0,
+"y": 590.0,
+"w": 43.0,
+"h": 11.0,
+"rgb": [
+163,
+161,
+159
+],
+"red": 0
+},
+{
+"text": "SUFFIX",
+"x": 335.0,
+"y": 613.0,
+"w": 44.0,
+"h": 12.0,
+"rgb": [
+161,
+161,
+159
+],
+"red": 0
+},
+{
+"text": "IMPLICIT",
+"x": 306.0,
+"y": 851.0,
+"w": 59.0,
+"h": 12.0,
+"rgb": [
+164,
+163,
+162
+],
+"red": 0
+},
+{
+"text": "PREFIX",
+"x": 306.0,
+"y": 882.0,
+"w": 43.0,
+"h": 11.0,
+"rgb": [
+162,
+162,
+160
+],
+"red": 0
+},
+{
+"text": "SUFFIX",
+"x": 306.0,
+"y": 949.0,
+"w": 44.0,
+"h": 12.0,
+"rgb": [
+162,
+162,
+160
+],
+"red": 0
+},
+{
+"text": "Didn't save Rune Turn: some numbers couldn't be read, and wrong stats",
+"x": 421.0,
+"y": 20.0,
+"w": 580.0,
+"h": 17.0,
+"rgb": [
+205,
+191,
+159
+],
+"red": 0
+},
+{
+"text": "Sacred Temple",
+"x": 1655.0,
+"y": 23.0,
+"w": 168.0,
+"h": 27.0,
+"rgb": [
+0,
+0,
+0
+],
+"red": 0
+},
+{
+"text": "RUNE TURN",
+"x": 559.0,
+"y": 446.0,
+"w": 110.0,
+"h": 17.0,
+"rgb": [
+211,
+192,
+105
+],
+"red": 0
+},
+{
+"text": "RUBY RING",
+"x": 563.0,
+"y": 469.0,
+"w": 102.0,
+"h": 17.0,
+"rgb": [
+213,
+195,
+110
+],
+"red": 0
+},
+{
+"text": "RING: ITEM LEVEL 23",
+"x": 533.0,
+"y": 507.0,
+"w": 163.0,
+"h": 15.0,
+"rgb": [
+188,
+187,
+183
+],
+"red": 0
+},
+{
+"text": "REQUIRES: LEVEL 8",
+"x": 542.0,
+"y": 529.0,
+"w": 146.0,
+"h": 16.0,
+"rgb": [
+176,
+175,
+173
+],
+"red": 0
+},
+{
+"text": "TO FIRE RESISTANCE",
+"x": 603.0,
+"y": 560.0,
+"w": 157.0,
+"h": 14.0,
+"rgb": [
+153,
+150,
+198
+],
+"red": 0
+},
+{
+"text": "+17(10-19) TO MAXIMUM LIFE",
+"x": 516.0,
+"y": 591.0,
+"w": 232.0,
+"h": 18.0,
+"rgb": [
+149,
+146,
+197
+],
+"red": 0
+},
+{
+"text": "7(6-10)% INCREASED FOUND",
+"x": 453.0,
+"y": 614.0,
+"w": 358.0,
+"h": 18.0,
+"rgb": [
+156,
+152,
+189
+],
+"red": 0
+},
+{
+"text": "11(9-12)% INCREASED CAST SPEED",
+"x": 499.0,
+"y": 636.0,
+"w": 265.0,
+"h": 18.0,
+"rgb": [
+150,
+147,
+195
+],
+"red": 0
+},
+{
+"text": "GAIN 6(4-6) LIFE PER ENEMY KILLED",
+"x": 493.0,
+"y": 658.0,
+"w": 277.0,
+"h": 18.0,
+"rgb": [
+152,
+150,
+199
+],
+"red": 0
+},
+{
+"text": "EQUIPPED",
+"x": 583.0,
+"y": 688.0,
+"w": 65.0,
+"h": 15.0,
+"rgb": [
+192,
+180,
+145
+],
+"red": 0
+},
+{
+"text": "MIRACLE GRIP",
+"x": 535.0,
+"y": 738.0,
+"w": 132.0,
+"h": 17.0,
+"rgb": [
+213,
+193,
+104
+],
+"red": 0
+},
+{
+"text": "RUBY RING",
+"x": 549.0,
+"y": 761.0,
+"w": 102.0,
+"h": 17.0,
+"rgb": [
+212,
+195,
+110
+],
+"red": 0
+},
+{
+"text": "RING: ITEM LEVEL 20",
+"x": 518.0,
+"y": 798.0,
+"w": 164.0,
+"h": 14.0,
+"rgb": [
+188,
+187,
+184
+],
+"red": 0
+},
+{
+"text": "REQUIRES: LEVEL 14",
+"x": 523.0,
+"y": 821.0,
+"w": 155.0,
+"h": 16.0,
+"rgb": [
+177,
+177,
+174
+],
+"red": 0
+},
+{
+"text": "TO FIRE RESISTANCE",
+"x": 589.0,
+"y": 852.0,
+"w": 157.0,
+"h": 14.0,
+"rgb": [
+152,
+150,
+199
+],
+"red": 0
+},
+{
+"text": "+80(61-84) TO ACCURACY RATING",
+"x": 489.0,
+"y": 883.0,
+"w": 256.0,
+"h": 18.0,
+"rgb": [
+150,
+148,
+197
+],
+"red": 0
+},
+{
+"text": "ADDS 4(3-4) TO 7(5-8) COLD DAMAGE TO ATTACKS",
+"x": 423.0,
+"y": 905.0,
+"w": 389.0,
+"h": 18.0,
+"rgb": [
+151,
+148,
+197
+],
+"red": 0
+},
+{
+"text": "+33(30-39) TO MAXIMUM LIFE",
+"x": 501.0,
+"y": 927.0,
+"w": 232.0,
+"h": 18.0,
+"rgb": [
+149,
+147,
+196
+],
+"red": 0
+},
+{
+"text": "8(8-12)% INCREASED MANA REGENERATION RATE",
+"x": 425.0,
+"y": 950.0,
+"w": 385.0,
+"h": 18.0,
+"rgb": [
+149,
+147,
+196
+],
+"red": 0
+},
+{
+"text": "5% INCREASED LIGHT RADIUS",
+"x": 502.0,
+"y": 972.0,
+"w": 232.0,
+"h": 15.0,
+"rgb": [
+152,
+150,
+197
+],
+"red": 0
+},
+{
+"text": "EQUIPPED",
+"x": 568.0,
+"y": 1002.0,
+"w": 65.0,
+"h": 15.0,
+"rgb": [
+191,
+179,
+144
+],
+"red": 0
+},
+{
+"text": "INVENTORY",
+"x": 909.0,
+"y": 87.0,
+"w": 106.0,
+"h": 17.0,
+"rgb": [
+158,
+159,
+138
+],
+"red": 0
+},
+{
+"text": "IMPLICIT",
+"x": 923.0,
+"y": 708.0,
+"w": 59.0,
+"h": 12.0,
+"rgb": [
+163,
+163,
+162
+],
+"red": 0
+},
+{
+"text": "PREFIX",
+"x": 923.0,
+"y": 739.0,
+"w": 43.0,
+"h": 11.0,
+"rgb": [
+163,
+161,
+160
+],
+"red": 0
+},
+{
+"text": "SUFFIX",
+"x": 923.0,
+"y": 784.0,
+"w": 44.0,
+"h": 12.0,
+"rgb": [
+162,
+161,
+159
+],
+"red": 0
+},
+{
+"text": "DUSK NAIL",
+"x": 1131.0,
+"y": 595.0,
+"w": 100.0,
+"h": 17.0,
+"rgb": [
+213,
+193,
+106
+],
+"red": 0
+},
+{
+"text": "RUBY RING",
+"x": 1130.0,
+"y": 618.0,
+"w": 102.0,
+"h": 17.0,
+"rgb": [
+214,
+195,
+106
+],
+"red": 0
+},
+{
+"text": "RING: ITEM LEVEL 28",
+"x": 1099.0,
+"y": 656.0,
+"w": 164.0,
+"h": 14.0,
+"rgb": [
+188,
+187,
+185
+],
+"red": 0
+},
+{
+"text": "REQUIRES: LEVEL 19",
+"x": 1104.0,
+"y": 678.0,
+"w": 155.0,
+"h": 16.0,
+"rgb": [
+178,
+177,
+175
+],
+"red": 0
+},
+{
+"text": "TO FIRE RESISTANCE",
+"x": 1169.0,
+"y": 709.0,
+"w": 157.0,
+"h": 14.0,
+"rgb": [
+151,
+149,
+199
+],
+"red": 0
+},
+{
+"text": "+39(30-39) TO MAXIMUM LIFE",
+"x": 1082.0,
+"y": 740.0,
+"w": 232.0,
+"h": 18.0,
+"rgb": [
+148,
+147,
+197
+],
+"red": 0
+},
+{
+"text": "13(12-14)% INCREASED CHAOS DAMAGE",
+"x": 1042.0,
+"y": 763.0,
+"w": 311.0,
+"h": 18.0,
+"rgb": [
+150,
+148,
+196
+],
+"red": 0
+},
+{
+"text": "+17(16-20)% TO FIRE RESISTANCE",
+"x": 1069.0,
+"y": 785.0,
+"w": 257.0,
+"h": 18.0,
+"rgb": [
+152,
+150,
+197
+],
+"red": 0
+},
+{
+"text": "+15(11-15)% TO LIGHTNING RESISTANCE",
+"x": 1041.0,
+"y": 807.0,
+"w": 314.0,
+"h": 18.0,
+"rgb": [
+153,
+151,
+198
+],
+"red": 0
+},
+{
+"text": "SPECT MODA",
+"x": 905.0,
+"y": 965.0,
+"w": 142.0,
+"h": 38.0,
+"rgb": [
+197,
+163,
+132
+],
+"red": 90
+},
+{
+"text": "@Expand @Back Close Toggle Advanced Info",
+"x": 658.0,
+"y": 1042.0,
+"w": 493.0,
+"h": 28.0,
+"rgb": [
+158,
+160,
+130
+],
+"red": 59
+},
+{
+"text": "Equip",
+"x": 1178.0,
+"y": 845.0,
+"w": 46.0,
+"h": 19.0,
+"rgb": [
+174,
+176,
+155
+],
+"red": 0
+},
+{
+"text": "-s. 35,650",
+"x": 1423.0,
+"y": 953.0,
+"w": 82.0,
+"h": 17.0,
+"rgb": [
+143,
+122,
+79
+],
+"red": 0
+},
+{
+"text": "Navigate",
+"x": 1208.0,
+"y": 1049.0,
+"w": 65.0,
+"h": 17.0,
+"rgb": [
+156,
+158,
+135
+],
+"red": 0
+}
+],
+"repaired": [
+"@ Plants Abyssal Lich Leagu",
+"LVI 28",
+"@ Toggle Chat",
+"@ Toggle Weapon Set",
+"+ Reset",
+"@ Move",
+"ACT 2 (auto)",
+"IMPLICIT",
+"PREFIX",
+"SUFFIX",
+"IMPLICIT",
+"PREFIX",
+"SUFFIX",
+"Didn't save Rune Turn: some numbers couldn't be read, and wrong stats",
+"Sacred Temple",
+"RUNE TURN",
+"RUBY RING",
+"RING: ITEM LEVEL 23",
+"REQUIRES: LEVEL 8",
+"+29(20-30)% TO FIRE RESISTANCE",
+"+17(10-19) TO MAXIMUM LIFE",
+"7(6-10)% INCREASED FOUND",
+"11(9-12)% INCREASED CAST SPEED",
+"GAIN 6(4-6) LIFE PER ENEMY KILLED",
+"EQUIPPED",
+"MIRACLE GRIP",
+"RUBY RING",
+"RING: ITEM LEVEL 20",
+"REQUIRES: LEVEL 14",
+"+26(20-30)% TO FIRE RESISTANCE",
+"+80(61-84) TO ACCURACY RATING",
+"ADDS 4(3-4) TO 7(5-8) COLD DAMAGE TO ATTACKS",
+"+33(30-39) TO MAXIMUM LIFE",
+"8(8-12)% INCREASED MANA REGENERATION RATE",
+"5% INCREASED LIGHT RADIUS",
+"EQUIPPED",
+"INVENTORY",
+"IMPLICIT",
+"PREFIX",
+"SUFFIX",
+"DUSK NAIL",
+"RUBY RING",
+"RING: ITEM LEVEL 28",
+"REQUIRES: LEVEL 19",
+"+24(20-30)% TO FIRE RESISTANCE",
+"+39(30-39) TO MAXIMUM LIFE",
+"13(12-14)% INCREASED CHAOS DAMAGE",
+"+17(16-20)% TO FIRE RESISTANCE",
+"+15(11-15)% TO LIGHTNING RESISTANCE",
+"SPECT MODA",
+"@Expand @Back Close Toggle Advanced Info",
+"Equip",
+"-s. 35,650",
+"Navigate"
+]
+}
