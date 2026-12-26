@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "click_through": False,
     "hotkey_read": "Ctrl+Alt+V",
     "auto_collapse_secs": 10,
+    "auto_peek_secs": 5,          # auto read: how long a new check stays open
     "collapsed": False,
     "auto_show_on_copy": True,
     "opacity": 0.95,
@@ -535,14 +536,41 @@ def _vs(item, slot, old, equip_key="F7"):
             if od["total"] > 0:
                 dps += ", %+.0f%%" % (d / od["total"] * 100.0)
             parts.append(dps + ")")
+        elif not slot["reqs"]:
+            parts.append("no stat targets in the guide for this slot")
         else:
             changes = []
-            for key, lab in HEADLINE:
+            for key in _build_keys(slot):
                 a, b = item_value(item, key), item_value(old, key)
                 if abs(a - b) > 1e-9:
-                    changes.append("%s %+g" % (lab, round(a - b, 1)))
-            parts.append(", ".join(changes[:3]) if changes else "same key stats")
+                    changes.append("%s %+g" % (_short(key), round(a - b, 1)))
+            parts.append(", ".join(changes[:3]) if changes else "same on the build's stats")
     return parts, tag
+
+
+_HEADLINE_LABEL = dict(HEADLINE)
+_RES_KEY = re.compile(r"^\+#% to (\w+) resistance$")
+
+
+def _short(key):
+    """A short name for a stat in the verdict line: 'Life', 'Fire res', 'evasion rating'."""
+    if key in _HEADLINE_LABEL:
+        return _HEADLINE_LABEL[key]
+    m = _RES_KEY.match(key)
+    if m:
+        return "%s res" % m.group(1).capitalize()
+    short = pretty_key(key).replace("+X% ", "").replace("+X ", "").replace("X% ", "").replace("X ", "")
+    short = re.sub(r"^(to|increased|reduced) ", "", short)
+    return short[:1].upper() + short[1:]
+
+
+def _build_keys(slot):
+    """The stats the guide asks for in this slot, in its order."""
+    keys = []
+    for r in slot["reqs"]:
+        if r["key"] not in keys:
+            keys.append(r["key"])
+    return keys
 
 
 def compare_headline(item, variant, equipped, equip_key="F7"):
@@ -557,6 +585,37 @@ def compare_headline(item, variant, equipped, equip_key="F7"):
     old_text = equipped.get(slot["id"])
     parts, tag = _vs(item, slot, parse_item(old_text) if old_text else None, equip_key)
     return "%s %s" % (_VERDICT_SYMBOL.get(tag, "●"), " · ".join(parts)), tag
+
+
+def _signed(label, d):
+    num = ("%+.1f" % d).rstrip("0").rstrip(".")
+    if label.startswith("+X"):
+        return num + label[2:]
+    if label.startswith("X"):
+        return num + label[1:]
+    if label.startswith("Adds X to X "):
+        return "%s %s (average)" % (label[len("Adds X to X "):].capitalize(), num)
+    if " X " in label:
+        return label.replace(" X ", " %s " % num, 1)
+    return "%s %s" % (label, num)
+
+
+def stat_changes(new, old, keys):
+    """Of the given stats, what the new item has more and less of: ([(text, diff)], [(text, diff)])."""
+    better, worse = [], []
+    for k in keys:
+        d = item_value(new, k) - item_value(old, k)
+        if abs(d) < 1e-9:
+            continue
+        (better if d > 0 else worse).append((_signed(pretty_key(k), d), round(d, 1)))
+    return better, worse
+
+
+def _stat_lines(new, old, slot, indent="     "):
+    """▲ / ▼ lines for the stats the guide asks for in this slot."""
+    better, worse = stat_changes(new, old, _build_keys(slot))
+    return ([(indent + "▲ " + t, "good") for t, _ in better] +
+            [(indent + "▼ " + t, "bad") for t, _ in worse])
 
 
 _HANDS = ("Ring1", "Ring2")
@@ -579,15 +638,15 @@ def ring_headlines(item, variant, equipped, equip_key="F7"):
         old_text = equipped.get(slot["id"])
         old = parse_item(old_text) if old_text else None
         if old is None:
-            sides.append(("● %s: nothing saved (%s saves one)" % (label, equip_key), "dim"))
+            sides.append(("● %s: nothing saved (%s saves one)" % (label, equip_key), "dim", None, None))
             continue
         parts, tag = _vs(item, slot, old, equip_key)
         if tag == "good":
             better.append("%s (%s)" % (label, old["name"]))
         worse += tag == "bad"
         sides.append(("%s %s (%s): %s" % (_VERDICT_SYMBOL.get(tag, "●"), label, old["name"],
-                                          " · ".join(parts)), tag))
-    saved = sum(1 for _, tag in sides if tag != "dim")
+                                          " · ".join(parts)), tag, old, slot))
+    saved = sum(1 for side in sides if side[1] != "dim")
     if not saved:
         return None
     if len(better) == 2:
@@ -598,7 +657,7 @@ def ring_headlines(item, variant, equipped, equip_key="F7"):
         head = ("▼ Worse than %s" % ("both your rings" if saved == 2 else "your saved ring"), "bad")
     else:
         head = ("● About the same as your rings", "warn")
-    return [head] + sides
+    return [head + (None, None)] + sides
 
 
 def build_report(item, variant, equipped):
@@ -610,9 +669,15 @@ def build_report(item, variant, equipped):
     heads = ring_headlines(item, variant, equipped)
     if not heads:
         head = compare_headline(item, variant, equipped)
-        heads = [head] if head else []
-    for text, tag in heads:                       # the answer first; details follow
+        fits0 = fit_slots(item, variant)
+        slot0 = fits0[0][0] if fits0 else None
+        old_text = equipped.get(slot0["id"]) if slot0 else None
+        heads = [head + (parse_item(old_text) if old_text else None, slot0)] if head else []
+    for text, tag, old, slot in heads:            # the answer first: verdict, then the build's stats
         add(text, (tag, "headline"))
+        if old and slot:
+            for line in _stat_lines(item, old, slot):
+                add(*line)
     sub = "%s · %s" % (item["class"], item["rarity"])
     if item["req_level"]:
         sub += " · req lvl %d" % item["req_level"]

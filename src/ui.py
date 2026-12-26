@@ -332,8 +332,8 @@ class Overlay:
                 if not self.visible and self.settings.get("auto_show_on_copy"):
                     self.toggle()
                 self.on_new_item_shown()
-            else:
-                self.restart_collapse_timer()          # don't pop open, but do fold back later
+            elif self.visible:                         # open for a few seconds, then back to the bar
+                self.on_new_item_shown(self.settings.get("auto_peek_secs", 5))
         if saved:
             self.message("✔ Saved what you wear: " + ", ".join(saved), "good")
         if hovered and res.get("hovered_damaged"):
@@ -395,12 +395,13 @@ class Overlay:
         except Exception:
             self.pointer_inside = False
 
-    def on_new_item_shown(self):
-        """A copied item is on screen: open the panel, then fold back to the bar later."""
+    def on_new_item_shown(self, secs=None):
+        """A new item is on screen: open the panel, then fold back to the bar after secs."""
         if self._collapse_timer:
             self.root.after_cancel(self._collapse_timer)
             self._collapse_timer = None
-        secs = self.settings.get("auto_collapse_secs") or 0
+        if secs is None:
+            secs = self.settings.get("auto_collapse_secs") or 0
         if secs <= 0:
             return
         if self.settings.get("collapsed"):

@@ -20,9 +20,14 @@ import personal_autoread    # noqa: E402
 DATA = os.path.join(HERE, "data")
 
 
-def _lines(name):
+_HEADER = {"text": "INVENTORY", "x": 909, "y": 1, "w": 100, "h": 12}
+
+
+def _lines(name, inventory=True):
+    """A fixture's OCR lines; with the inventory open its header is on screen too."""
     with open(os.path.join(DATA, name), encoding="utf-8") as fh:
-        return json.load(fh)["lines"]
+        lines = json.load(fh)["lines"]
+    return lines + [_HEADER] if inventory else lines
 
 
 def _measured(*_):
@@ -62,6 +67,20 @@ def test_reports_each_new_item_once():
     assert core.parse_item(q.get_nowait()[1]["hovered"])["name"] == "Dragon Mast"
 
 
+def test_items_on_the_ground_are_ignored():
+    q = queue.Queue()
+    st = {"fg": True, "frame": b"A" * 4096, "captures": 0, "ocr": 0, "cursor": (1020, 520),
+          "lines": _lines("compare_tooltip_ocr.json", inventory=False)}
+    r = _reader(st, q)
+    r.tick()
+    assert q.empty(), "no inventory open: a tooltip on the ground"
+    assert st["ocr"] == 2, "looked again at the header spot before giving up"
+    st["lines"] = _lines("compare_tooltip_ocr.json")
+    st["frame"] = b"B" * 4096
+    r.tick()
+    assert core.parse_item(q.get_nowait()[1]["hovered"])["name"] == "Silk Robe"
+
+
 def test_only_while_the_game_is_in_front():
     q = queue.Queue()
     st = {"fg": False, "frame": b"A" * 4096, "captures": 0, "ocr": 0, "cursor": None,
@@ -77,6 +96,27 @@ def test_errors_are_logged_not_raised():
         raise OSError("screen locked")
     personal_autoread.AutoReader(boom, None, lambda: True, lambda: None, lambda: None, q).tick()
     assert q.empty()
+
+
+def test_a_panel_seen_is_remembered_while_tooltips_stay_up():
+    q = queue.Queue()
+    st = {"fg": True, "frame": b"A" * 4096, "captures": 0, "ocr": 0, "cursor": (1020, 520),
+          "lines": _lines("compare_tooltip_ocr.json")}
+    r = _reader(st, q)
+    r.tick()
+    assert not q.empty()
+    # tooltips now cover the header: no second look for it, the panel was just seen
+    st.update(lines=_lines("compare_tooltip_ocr.json", inventory=False), frame=b"B" * 4096, ocr=0)
+    r.tick()
+    assert st["ocr"] == 1, st["ocr"]
+    # nothing on screen: forgotten, so a tooltip without the panel is ignored again
+    st.update(lines=[], frame=b"C" * 4096)
+    r.tick()
+    st.update(lines=_lines("compare_tooltip_ocr.json", inventory=False), frame=b"D" * 4096)
+    while not q.empty():
+        q.get_nowait()
+    r.tick()
+    assert q.empty(), "the panel has to be seen again"
 
 
 class _Overlay:

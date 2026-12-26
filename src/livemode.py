@@ -12,6 +12,7 @@ tooltip the game shows while you hold Shift (your worn item next to the hovered 
 OCR lines are dicts: {"text", "x", "y", "w", "h"} in pixels of the captured image.
 """
 import re
+import zlib
 import sys
 import threading
 import queue
@@ -43,6 +44,7 @@ _FLAVOUR = re.compile(r"BIND F?LASKS?|TO BUTTONS TO DRINK|REPLENISH LIFE OR MANA
                       r"|^MONSTERS\W*$")
 _RANGE = re.compile(r"\(\s*\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?\s*\)")   # "(20-30)" after a roll
 _WORN = re.compile(r"^E?QUIPPED")             # the E is sometimes cut off
+_LABEL = re.compile(r"^(IMPLICIT|PREFIX|SUFFIX)$")   # inspect mode (Alt) labels, left of the mods
 _STOP = re.compile(r"buy item|results found|^(un)?equip\b|^(inspect|compare)$", re.I)   # "Equip Y Stash"
 # a re-read counts only if it starts with a whole roll: "+29(20-30)%", "44%", "ADDS 4 ..." (not "41-45)%")
 _WHOLE = re.compile(r"^([+-]?\d+(?:[.,]\d+)?(?:\(\s*[\d.]+\s*-\s*[\d.]+\s*\))?%?\s|ADDS\s|GAINS?\s)")
@@ -158,10 +160,14 @@ def find_tooltips(lines, exclude=None):
             prev = l
         if not names:
             continue
-        body, prev, worn, wset = [], anchor, False, None
+        body, prev, worn, wset, labels = [], anchor, False, None, []
         for l in lines[i + 1:]:
             if l["y"] - (prev["y"] + prev["h"]) > lh * 3:
                 break                                   # a big gap ends the tooltip
+            if _LABEL.match(_norm(l["text"])) and cx - 450 < l["x"] < cx:
+                labels.append(l)                        # keeps the tooltip together past a hidden line
+                prev = l if l["y"] > prev["y"] else prev
+                continue
             # centred, or crossing the centre: OCR may drop the start of a line ("+29%")
             if not centred(l) and not (l["x"] <= cx <= l["x"] + l["w"]):
                 continue
@@ -185,6 +191,9 @@ def find_tooltips(lines, exclude=None):
         req = next((l for l in body if _norm(l["text"]).startswith("REQUIRES")), None)
         # inspect mode (Alt) shows ranges; OCR then drops some numbers ("TO FIRE RESISTANCE")
         lost = [_norm(l["text"]) for l in body if _lost_number(l)]
+        # a label with no mod beside it: the game's keyword frame hid that line
+        lost += ["(%s line)" % _norm(lb["text"]) for lb in labels
+                 if not any(abs((m["y"] + m["h"] / 2.0) - (lb["y"] + lb["h"] / 2.0)) <= lh for m in body)]
         tips.append({"names": names, "cls": cls, "body": body, "requires": req, "ilvl": ilvl,
                      "worn": worn, "weapon_set": wset, "box": box, "damaged": bool(lost),
                      "lost": lost})
@@ -197,11 +206,45 @@ def _lost_number(line):
 
 
 # (enlarge, grey + contrast, room on the left), tried in order until one reads the number
-_TRIES = ((3, False, 140), (2, False, 140), (4, False, 140), (3, True, 140), (2, True, 140), (6, False, 100))
+# "smooth": grey, enlarged smoothly with a blank border - small ranged text ("+10(6-10)%") in game
+_TRIES = ((3, False, 140), (2, False, 140), (4, False, 140), (3, True, 140), (2, True, 140), (6, False, 100),
+          (2, "smooth", 120), (3, "smooth", 120))
+_BORDER = 20
+
+
+def _crop_smooth(px, w, h, line, scale, pad):
+    """The line's area as bright grey text, enlarged with bilinear smoothing, with a blank border."""
+    lx, ly, lw, lh = (int(round(line[k])) for k in ("x", "y", "w", "h"))
+    x0, x1 = max(0, lx - pad), min(w, lx + lw + 10)
+    y0, y1 = max(0, ly - 4), min(h, ly + lh + 4)
+    sw, sh = x1 - x0, y1 - y0
+    if sw <= 1 or sh <= 1:
+        return b"", 0, 0
+    src = [[max(px[i], px[i + 1], px[i + 2]) for i in range((y * w + x0) * 4, (y * w + x1) * 4, 4)]
+           for y in range(y0, y1)]
+    cw, ch = sw * scale + 2 * _BORDER, sh * scale + 2 * _BORDER
+    out = bytearray(b"\x00\x00\x00\xff" * (cw * ch))
+    for yy in range(sh * scale):
+        fy = yy / scale
+        iy = int(fy)
+        ay, iy2 = fy - iy, min(iy + 1, sh - 1)
+        r1, r2 = src[iy], src[iy2]
+        o = ((yy + _BORDER) * cw + _BORDER) * 4
+        for xx in range(sw * scale):
+            fx = xx / scale
+            ix = int(fx)
+            ax, ix2 = fx - ix, min(ix + 1, sw - 1)
+            v = ((r1[ix] * (1 - ax) + r1[ix2] * ax) * (1 - ay) + (r2[ix] * (1 - ax) + r2[ix2] * ax) * ay)
+            v = min(255, int(v * 1.6))
+            out[o:o + 3] = bytes((v, v, v))
+            o += 4
+    return bytes(out), cw, ch
 
 
 def _crop(px, w, h, line, scale, grey, pad=140):
     """The line's area (plus room on the left, where the lost number sits), enlarged."""
+    if grey == "smooth":
+        return _crop_smooth(px, w, h, line, scale, pad)
     lx, ly, lw, lh = (int(round(line[k])) for k in ("x", "y", "w", "h"))
     x0, x1 = max(0, lx - pad), min(w, lx + lw + 20)
     y0, y1 = max(0, ly - 6), min(h, ly + lh + 6)
@@ -220,16 +263,34 @@ def _crop(px, w, h, line, scale, grey, pad=140):
     return b"".join(rows), (x1 - x0) * scale, (y1 - y0) * scale
 
 
-def repair(lines, px, w, h, ocr, most=30):   # three ring tooltips can lose 15+
+def _line_sig(px, w, h, l, pad=140):
+    """A checksum of the pixels around a line: the same tooltip still on screen gives the same."""
+    lx, ly, lw, lh = (int(round(l[k])) for k in ("x", "y", "w", "h"))
+    x0, x1 = max(0, lx - pad), min(w, lx + lw + 20)
+    sig = 0
+    for y in range(max(0, ly - 2), min(h, ly + lh + 2)):
+        sig = zlib.crc32(px[(y * w + x0) * 4:(y * w + x1) * 4], sig)
+    return _norm(l["text"]), lx, ly, sig
+
+
+def repair(lines, px, w, h, ocr, most=30, cache=None):   # three ring tooltips can lose 15+
     """Re-read the lines whose number OCR dropped ("TO FIRE RESISTANCE"), cropped and enlarged.
 
     Tries a few clean-ups and keeps the first read that is one line, ends in the same word and
     now has its number. Lines that stay unreadable are left as they are (and marked damaged).
+    cache: a dict kept between reads; a line whose pixels haven't changed isn't re-read.
     """
     out, done = [], 0
     for l in lines or []:
         if done < most and _lost_number(l) and not _FLAVOUR.search(_norm(l["text"])):
             done += 1
+            key = _line_sig(px, w, h, l) if cache is not None else None
+            if key is not None and key in cache:
+                if cache[key]:
+                    l = dict(l, text=cache[key])
+                out.append(l)
+                continue
+            old_text = l["text"]
             old_last = _norm(l["text"]).split()[-1:]
             for scale, grey, pad in _TRIES:
                 data, cw, ch = _crop(px, w, h, l, scale, grey, pad)
@@ -245,8 +306,106 @@ def repair(lines, px, w, h, ocr, most=30):   # three ring tooltips can lose 15+
                         and len(new) > len(l["text"].strip())):
                     l = dict(l, text=new)
                     break
+            if key is not None:
+                if len(cache) > 300:
+                    cache.clear()
+                cache[key] = l["text"] if l["text"] != old_text else None
         out.append(l)
-    return out
+    return out + rescue_framed(out, px, w, h, ocr, cache)
+
+
+def _bright_run(px, w, y, x0, x1):
+    """The longest run of bright pixels on row y between x0 and x1."""
+    best = run = 0
+    for i in range((y * w + x0) * 4, (y * w + x1) * 4, 4):
+        run = run + 1 if max(px[i], px[i + 1], px[i + 2]) > 150 else 0
+        best = max(best, run)
+    return best
+
+
+def _frame_rows(px, w, h, y0, y1, x0, x1):
+    """(top, bottom) border rows of a keyword frame between y0 and y1, or None."""
+    rows = [y for y in range(max(0, y0), min(h, y1)) if _bright_run(px, w, y, x0, x1) >= 50]
+    pairs = [(t, b) for t in rows for b in rows if 12 <= b - t <= 34]
+    return min(pairs, key=lambda p: p[1] - p[0]) if pairs else None    # the tightest: decorations sit outside
+
+
+_LAST_WORDS = ("RESISTANCE", "RESISTANCES", "RATING", "SPEED", "LIFE", "MANA", "DAMAGE", "STRENGTH",
+               "DEXTERITY", "INTELLIGENCE", "ATTRIBUTES", "FOUND", "KILLED", "SHIELD", "SPIRIT")
+
+
+def _complete_last(text):
+    """The frame's edge can cut the last letter off ("TO FIRE RESISTANC")."""
+    words = text.split()
+    last = words[-1].upper() if words else ""
+    if len(last) >= 4 and last not in _LAST_WORDS:
+        full = next((wd for wd in _LAST_WORDS if wd.startswith(last) and len(wd) - len(last) <= 2), None)
+        if full:
+            words[-1] = full
+    return " ".join(words)
+
+
+def rescue_framed(lines, px, w, h, ocr, cache=None):
+    """Lines the game's keyword frame hid completely ("+29% to [Fire Resistance]").
+
+    The frame is two bright borders a line apart; OCR sees nothing between them, which leaves
+    a gap in the tooltip. Re-read the gap between the borders. Returns the lines found.
+    cache: a dict kept between reads; a gap whose pixels haven't changed isn't looked at again.
+    """
+    ls = sorted((l for l in lines or [] if l.get("text", "").strip()), key=lambda l: l["y"])
+    found = []
+    for i, a in enumerate(ls):
+        lh, cx = max(a["h"], 8), _cx(a)
+        tol = max(lh * 1.6, 12)
+        b = next((l for l in ls[i + 1:] if l["y"] > a["y"] + a["h"] and abs(_cx(l) - cx) <= tol), None)
+        if not b:
+            continue
+        gap_top, gap_bottom = int(a["y"] + a["h"]) + 4, int(b["y"]) - 4    # clear of underlines
+        if not (lh * 1.8 < gap_bottom - gap_top < lh * 5):
+            continue
+        half = max(a["w"], b["w"]) / 2.0 + 60
+        x0, x1 = max(0, int(cx - half)), min(w, int(cx + half))
+        key = None
+        if cache is not None:
+            sig = 0
+            for y in range(max(0, gap_top), min(h, gap_bottom)):
+                sig = zlib.crc32(px[(y * w + x0) * 4:(y * w + x1) * 4], sig)
+            key = ("frame", x0, gap_top, x1, gap_bottom, sig)
+            if key in cache:
+                if cache[key]:
+                    found.append(cache[key])
+                continue
+        line = _read_frame(ls, px, w, h, ocr, gap_top, gap_bottom, x0, x1)
+        if key is not None:
+            cache[key] = line
+        if line:
+            found.append(line)
+    return found
+
+
+def _read_frame(ls, px, w, h, ocr, gap_top, gap_bottom, x0, x1):
+    """The line inside a keyword frame in this gap, or None."""
+    frame = _frame_rows(px, w, h, gap_top, gap_bottom, x0, x1)
+    if not frame:
+        return None
+    top, bottom = frame
+    if any(l["y"] < bottom and l["y"] + l["h"] > top and l["x"] < x1 and l["x"] + l["w"] > x0
+           for l in ls):
+        return None                                     # something was read there already
+    best = None
+    for t, bt, scale in ((top + 5, bottom - 3, 2), (top + 4, bottom - 2, 2), (top + 5, bottom - 3, 3)):
+        spot = {"x": x0, "y": t + 4, "w": x1 - x0, "h": bt - t - 8}
+        data, cw, ch = _crop_smooth(px, w, h, spot, scale, 0)
+        got = ocr(data, cw, ch) if cw and ch else []
+        text = " ".join(g["text"].strip() for g in sorted(got, key=lambda g: g["x"]))
+        text = _complete_last("".join(c for c in text if ord(c) < 128).strip())
+        if re.search(r"\d", text) and _WHOLE.match(text.upper()) and (not best or len(text) > len(best)):
+            best = text
+            if text.split()[-1].upper() in _LAST_WORDS:
+                break                                   # a whole line: no need to try the others
+    if not best:
+        return None
+    return {"x": x0, "y": top + 4, "w": x1 - x0, "h": bottom - top - 7, "text": best}
 
 
 def find_tooltip(lines, exclude=None):
@@ -317,12 +476,15 @@ def read_screen(lines, sample, cursor=None, exclude=None):
     if not tips:
         return {"hovered": None, "hovered_damaged": False, "hovered_lost": [], "worn": [], "skipped": [],
                 "lost": []}
-    if len(tips) == 1:
-        hovered = tips[0]
+    # a tooltip marked EQUIPPED is never the new item; with a controller the mouse can sit anywhere
+    loose = [t for t in tips if not t["worn"]]
+    pool = loose if len(tips) > 1 and loose else tips
+    if len(pool) == 1:
+        hovered = pool[0]
     elif cursor:
-        hovered = min(tips, key=lambda t: _distance(cursor, t["box"]))
+        hovered = min(pool, key=lambda t: _distance(cursor, t["box"]))
     else:
-        hovered = max(tips, key=lambda t: t["box"][0])
+        hovered = max(pool, key=lambda t: t["box"][0])
     worn = [t for t in tips if t is not hovered] + ([hovered] if hovered["worn"] else [])
     hints = {}
     for cls in ("Rings", "Charms"):
@@ -343,7 +505,98 @@ def read_tooltip(lines, sample, exclude=None):
     return read_screen(lines, sample, None, exclude)["hovered"]
 
 
+# headings of the panels where your items are: bags, vendor, stash (and their search box)
+_PANEL = re.compile(r"^\W*I?NVENTOR|\bBUY OR SELL\b|^\W*BUYBACK\b|\bRESULTS? FOUND\b|^\W*STASH\b")
+
+
+def inventory_open(lines, px, w, h, ocr, exclude=None):
+    """Is a panel with your items open (inventory, vendor, stash)? It has one of their headings.
+
+    Tooltips of items on the ground show without one. If the full read found none, the upper
+    middle of the screen (where the headings are) is read once more, enlarged.
+    exclude: the overlay's own box, whose text doesn't count.
+    """
+    def found(ls, dx=0, dy=0, k=1):
+        return any(_PANEL.search(_norm(l["text"])) for l in ls or []
+                   if not (exclude and _inside({"x": l["x"] / k + dx, "y": l["y"] / k + dy,
+                                                "w": l["w"] / k, "h": l["h"] / k}, exclude)))
+    if found(lines):
+        return True
+    x0, x1, y1 = int(w * 0.1), int(w * 0.9), int(h * 0.3)
+    if x1 <= x0 or y1 <= 0 or len(px) < w * y1 * 4:
+        return False
+    rows = []
+    for y in range(y1):
+        row = px[(y * w + x0) * 4:(y * w + x1) * 4]
+        row = b"".join(row[i:i + 4] * 2 for i in range(0, len(row), 4))
+        rows += [row, row]
+    return found(ocr(b"".join(rows), (x1 - x0) * 2, y1 * 2), x0, 0, 2)
+
+
 _last_saved = [0.0]
+
+
+def _columns(lines):
+    """Groups of 3+ lines stacked on one centre, as tooltip text is; the biggest first."""
+    groups = []
+    for l in sorted(lines, key=lambda l: l["y"]):
+        g = next((g for g in groups if abs(_cx(l) - _cx(g[0])) <= 30
+                  and l["y"] - (g[-1]["y"] + g[-1]["h"]) < 130), None)   # missed lines leave gaps
+        if g:
+            g.append(l)
+        else:
+            groups.append([l])
+    return sorted((g for g in groups if len(g) >= 3), key=len, reverse=True)
+
+
+def second_look(lines, px, w, h, ocr, exclude=None, tries=3, cache=None):
+    """No tooltip found: re-read tooltip-like text enlarged 2x.
+
+    Over a busy background (the equipment panel) OCR can miss a tooltip's small class and
+    Requires lines, and without the class line nothing counts as a tooltip.
+    """
+    if find_tooltips(lines, exclude):
+        return lines
+    own = [l for l in lines or [] if l.get("text", "").strip() and not (exclude and _inside(l, exclude))]
+    for g in _columns(own)[:tries]:
+        half = max(l["w"] for l in g) / 2.0 + 100
+        cx = _cx(g[0])
+        x0, x1 = max(0, int(cx - half)), min(w, int(cx + half))
+        y0, y1 = max(0, int(g[0]["y"]) - 40), min(h, int(g[-1]["y"] + g[-1]["h"]) + 60)
+        if x1 - x0 < 20 or y1 - y0 < 20:
+            continue
+        sig = 0
+        for y in range(y0, y1):
+            sig = zlib.crc32(px[(y * w + x0) * 4:(y * w + x1) * 4], sig)
+        key = ("look", x0, y0, x1, y1, sig)
+        if cache is not None and key in cache:
+            got = cache[key]                            # this exact area was read before
+            if got is None:
+                continue                                # ... and was no tooltip
+        else:
+            rows = []
+            for y in range(y0, y1):
+                row = px[(y * w + x0) * 4:(y * w + x1) * 4]
+                row = b"".join(row[i:i + 4] * 2 for i in range(0, len(row), 4))
+                rows += [row, row]
+            got = [dict(l, x=l["x"] / 2.0 + x0, y=l["y"] / 2.0 + y0, w=l["w"] / 2.0, h=l["h"] / 2.0)
+                   for l in ocr(b"".join(rows), (x1 - x0) * 2, (y1 - y0) * 2)]
+        rect = (x0, y0, x1, y1)
+        merged = [l for l in lines if not _inside(l, rect)] + got
+        found = find_tooltips(merged, exclude)
+        if cache is not None:
+            cache[key] = got if found else None
+        if found:
+            return repair(merged, px, w, h, ocr, cache=cache)
+    return lines
+
+
+def worth_reading(lines, exclude=None):
+    """Is there a tooltip, or text stacked like one, on screen? If not, skip the rest."""
+    if find_tooltips(lines, exclude):
+        return True
+    own = [l for l in lines or [] if l.get("text", "").strip() and not (exclude and _inside(l, exclude))]
+    return bool(_columns(own))
 
 
 def save_failed_frame(px, w, h, res, every=5.0):
@@ -411,6 +664,7 @@ class ScreenReader:
             ex, cur = self.exclude(), self.cursor()
             if ex:
                 ex = (ex[0] - ox, ex[1] - oy, ex[2] - ox, ex[3] - oy)
+            lines = second_look(lines, px, w, h, self.ocr, ex)
             if cur:
                 cur = (cur[0] - ox, cur[1] - oy)
             res = read_screen(lines, self.sampler(px, w, h), cur, ex)

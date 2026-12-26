@@ -42,6 +42,8 @@ slot, text size, opacity, auto-collapse, move to a corner, updates).
 The first line of every item check answers the question: **▲ UPGRADE**, **▼ DOWNGRADE** or
 **● SIDEGRADE** against the item you saved as equipped (F7), with weapon DPS before → after,
 e.g. `▼ DOWNGRADE · DPS 44.3 → 24.0 (-20.3, -46%)`. The collapsed bar shows the same line.
+For other gear only the stats your guide asks for in that slot are compared, and each one is
+listed under the verdict: **▲** better, **▼** worse.
 
 ## Screen read (Ctrl+Alt+V)
 Hover an item and press **Ctrl+Alt+V**. The overlay reads the tooltip off the screen once, with
@@ -54,11 +56,14 @@ saved gear up to date without F7:
 **Rings:** a worn ring's tooltip doesn't say which hand. Hold Shift over any ring in your bags:
 the game shows both worn rings (top = left, bottom = right) and the overlay saves both.
 A new ring is then checked against both: one verdict per hand, plus a line saying which one it beats.
+A tooltip that says *Equipped* is never taken as the new item, wherever the mouse is (controller).
 **Flasks:** hover the flask you wear. Life or mana is worked out from the tooltip.
 
 Value ranges (inspect mode, and the controller's compare view) make text recognition drop some
-numbers; the overlay re-reads those lines closer up. An item whose numbers still can't be read
-isn't saved, so wrong stats never get stored, and the line is written to `overlay.log`.
+numbers; the overlay re-reads those lines closer up. The game's highlight frame around a keyword
+can hide a whole line; the overlay reads inside the frame. A tooltip over a busy background is
+looked at again, enlarged. An item whose numbers still can't be read isn't saved, so wrong stats
+never get stored, and the line is written to `overlay.log`.
 
 The screen is read only when you press the key, never on a timer. GGG's third-party policy says
 reading the screen "may only be performed once per manual key press". Nothing is sent to the game.
@@ -68,6 +73,12 @@ reading the screen "may only be performed once per manual key press". Nothing is
 in front. **This breaks GGG's "once per manual key press" rule; your account is the one at risk.**
 It's off by default. Switch it on in the ⋯ menu: **👁 Auto read**. It warns once before it
 starts. Ctrl+Alt+V does the same within the rules.
+
+- It only acts while one of your panels is open (Inventory, a vendor's Buy or Sell, Stash), so
+  items on the ground are ignored.
+- A new item opens the check for a few seconds (`auto_peek_secs`, 5 by default), then it folds
+  back to the bar.
+- Lines it has re-read are remembered while the same tooltip stays on screen, so it stays quick.
 
 ## Controller (one button to check an item)
 The overlay never reads your controller and never sends keys to the game. Instead, let Steam

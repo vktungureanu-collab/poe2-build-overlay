@@ -750,16 +750,37 @@ def test_open_panel_folds_back_with_auto_read_too():
     assert not ov.root.timers and flips == [True]
 
 
-def test_auto_read_restarts_the_fold_timer_without_opening():
+def test_auto_read_opens_the_check_for_a_few_seconds():
     calls = []
     ov = _bare_overlay(last_item=None, view="item", equipped={}, visible=True,
                        refresh=lambda: None, message=lambda *a: None,
-                       on_new_item_shown=lambda: calls.append("open"),
+                       on_new_item_shown=lambda secs=None: calls.append(("open", secs)),
                        restart_collapse_timer=lambda: calls.append("timer"))
     ov.variant = lambda: _gear_variant()
+    ov.settings.update(auto_peek_secs=5)
     ov.on_screen_read({"hovered": read_fixture_text("Rings", "Rune Turn", "Ruby Ring"), "worn": []},
                       auto=True)
-    assert calls == ["timer"], calls
+    assert calls == [("open", 5)], calls
+    calls.clear()
+    ov.visible = False                                  # hidden with F6: auto read doesn't show it
+    ov.on_screen_read({"hovered": read_fixture_text("Rings", "Dusk Nail", "Ruby Ring"), "worn": []},
+                      auto=True)
+    assert calls == [], calls
+
+
+def test_new_item_opens_then_folds_after_the_given_seconds():
+    ov = _bare_overlay()
+    flips = []
+    ov.toggle_collapse = lambda: (ov.settings.update(collapsed=not ov.settings.get("collapsed")),
+                                  flips.append(ov.settings["collapsed"]))
+    ov.settings.update(auto_collapse_secs=10, collapsed=True)
+    ov._collapse_timer = None
+    ov.pointer_inside = False
+    ov.on_new_item_shown(5)
+    (ms, fn), = ov.root.timers.values()
+    assert ms == 5000 and flips == [False], "opens now"
+    fn()
+    assert flips == [False, True], "folds back to the bar"
 
 
 def test_width_is_clamped_and_converted_to_columns():
@@ -907,6 +928,56 @@ def test_ring_is_compared_with_both_worn_rings():
         right = next(t for t, _ in heads if t.lstrip("▲▼● ").startswith("Right ring"))
         assert "UPGRADE" in left and "Life +13" in left, left
         assert "DOWNGRADE" in right and "Life -10" in right, right
+
+
+def test_stat_changes_list_what_is_better_and_worse():
+    new = core.parse_item(_ring("Soul Loop", 30) + "+13% to Fire Resistance\n")
+    old = core.parse_item(_ring("Rune Turn", 17) + "+80 to Accuracy Rating\n")
+    better, worse = core.stat_changes(new, old, ["+# to maximum life", "+#% to fire resistance",
+                                                 "+# to accuracy rating"])
+    assert ("+13 to maximum life", 13.0) in better and ("+13% to fire resistance", 13.0) in better, better
+    assert worse == [("-80 to accuracy rating", -80.0)], worse
+    assert not any("total" in t.lower() for t, _ in better + worse), "no double count of res"
+    assert core._signed("Gain X life per enemy killed", -6) == "Gain -6 life per enemy killed"
+
+
+def test_ring_report_lists_stats_under_each_hand():
+    new = core.parse_item(_ring("Soul Loop", 30))
+    eq = {"Ring1:0": _ring("Rune Turn", 17), "Ring2:0": _ring("Miracle Grip", 40)}
+    lines, _ = core.build_report(new, _ring_variant(), eq)
+    text = [t for t, _ in lines]
+    left = next(i for i, t in enumerate(text) if "Left ring (Rune Turn):" in t)
+    right = next(i for i, t in enumerate(text) if "Right ring (Miracle Grip):" in t)
+    assert "▲ +13 to maximum life" in text[left + 1] and lines[left + 1][1] == "good", lines[left + 1]
+    assert "▼ -10 to maximum life" in text[right + 1] and lines[right + 1][1] == "bad", lines[right + 1]
+    heads = [t for t, tag in lines if isinstance(tag, tuple) and "headline" in tag]
+    assert heads[0].startswith("▲ Better than"), "the bar still shows the summary first"
+
+
+def test_only_the_stats_the_build_asks_for_are_compared():
+    v = _ring_variant()
+    for slot in v["slots"]:
+        slot["reqs"] = slot["reqs"] + [{"key": "+#% to fire resistance", "min": 20}]
+    new = core.parse_item(_ring("Soul Loop", 30) + "+13% to Fire Resistance\n+52 to Evasion Rating\n")
+    eq = {"Ring1:0": _ring("Rune Turn", 17) + "+80 to Accuracy Rating\n", "Ring2:0": _ring("Miracle Grip", 40)}
+    lines, _ = core.build_report(new, v, eq)
+    head = [t for t, tag in lines if isinstance(tag, tuple) and "headline" in tag]
+    stats = [t.strip() for t, tag in lines if tag in ("good", "bad") and t.startswith("     ")]
+    assert "▲ +13% to fire resistance" in stats and "▲ +13 to maximum life" in stats, stats
+    assert not any("evasion" in t or "accuracy" in t for t in stats + head), (stats, head)
+    assert "Fire res +13" in head[1], head
+    assert core._short("#% increased cast speed") == "Cast speed"
+
+
+def test_slot_without_guide_targets_says_so():
+    v = _ring_variant()
+    for slot in v["slots"]:
+        slot["reqs"] = []
+    eq = {"Ring1:0": _ring("Rune Turn", 17), "Ring2:0": _ring("Miracle Grip", 40)}
+    lines, _ = core.build_report(core.parse_item(_ring("Soul Loop", 30)), v, eq)
+    text = "\n".join(t for t, _ in lines)
+    assert "maximum life" not in text.split("Rings · ")[0].replace("Life", ""), text
+    assert "no stat targets" in text.lower(), text
 
 
 def test_ring_summary_for_both_and_neither():
@@ -1354,7 +1425,7 @@ def test_single_worn_ring_needs_shift_when_both_slots_hold_other_rings():
     assert core.worn_slot(rune, _gear_variant(), eq, None) is None
     msgs = []
     ov = _bare_overlay(last_item=None, view="item", equipped=dict(eq), visible=True,
-                       refresh=lambda: None, on_new_item_shown=lambda: None,
+                       refresh=lambda: None, on_new_item_shown=lambda *a: None,
                        message=lambda t, *a: msgs.append(t))
     ov.variant = lambda: _gear_variant()
     ov.handle("screen", res)
@@ -1546,7 +1617,7 @@ def test_auto_read_keeps_the_last_good_check_when_numbers_are_lost():
     msgs, refreshed = [], []
     ov = _bare_overlay(last_item=None, view="overview", equipped={}, visible=True,
                        refresh=lambda: refreshed.append(1), message=lambda t, *a: msgs.append(t),
-                       on_new_item_shown=lambda: None, restart_collapse_timer=lambda: None)
+                       on_new_item_shown=lambda *a: None, restart_collapse_timer=lambda: None)
     ov.variant = lambda: _gear_variant()
     ring = read_fixture_text("Rings", "Torment Spiral", "Ruby Ring")
     ov.on_screen_read({"hovered": ring, "hovered_damaged": True, "worn": []}, auto=True)
@@ -1583,6 +1654,24 @@ def test_repair_reaches_every_lost_line_of_three_rings():
     assert all(l["text"].startswith("+24") for l in out), [l["text"] for l in out]
 
 
+def test_repair_reads_small_ranged_numbers_from_a_real_game_capture():
+    """Glyph Hide, captured in game: blocky enlargement never reads '+10(6-10)%'; smooth does."""
+    try:
+        ocr = livemode._Ocr()
+    except Exception:
+        print("   (skipped: Windows OCR not available)")
+        return
+    f = open(os.path.join(DATA, "live_res_lines.bgra"), "rb").read()
+    nl = f.index(b"\n")
+    w, h = map(int, f[:nl].split())
+    px = f[nl + 1:]
+    lines = [{"text": "TO FIRE RESISTANCE", "x": 181, "y": 17, "w": 157, "h": 14},
+             {"text": "TO LIGHTNING RESISTANCE", "x": 153, "y": 39, "w": 214, "h": 14}]
+    out = [l["text"] for l in livemode.repair(lines, px, w, h, ocr)]
+    assert out[0].startswith("+10(6-10)% TO FIRE RESISTANCE"), out
+    assert out[1].startswith("+10(6-10)% TO LIGHTNING RESISTANCE"), out
+
+
 def test_hovered_item_names_the_line_that_could_not_be_read():
     import ui
     lines = _repaired_fixture("ring_compare4_ocr.json")
@@ -1591,7 +1680,7 @@ def test_hovered_item_names_the_line_that_could_not_be_read():
     assert res["hovered_damaged"] and res["hovered_lost"] == ["TO LIGHTNING RESISTANCE"], res
     logged = []
     ov = _bare_overlay(last_item=None, view="overview", equipped={}, visible=True, refresh=lambda: None,
-                       message=lambda *a: None, on_new_item_shown=lambda: None,
+                       message=lambda *a: None, on_new_item_shown=lambda *a: None,
                        restart_collapse_timer=lambda: None)
     ov.variant = lambda: _gear_variant()
     orig = ui.log_error
@@ -1617,6 +1706,33 @@ def test_a_failed_read_keeps_its_capture_for_fixing():
     assert open(path, "rb").read().endswith(b"\x02" * 16), "at most one every few seconds"
 
 
+def test_inventory_header_tells_bags_from_ground():
+    lines = _fixture("ring_worn_ocr.json")
+    calls = []
+
+    def ocr(px, w, h):
+        calls.append((w, h))
+        return []
+    assert livemode.inventory_open(lines, b"", 1920, 1080, ocr) and not calls
+    no_header = [l for l in lines if "NVENT" not in l["text"].upper()]
+    w, h = 200, 100
+    assert not livemode.inventory_open(no_header, bytes(4 * w * h), w, h, ocr)
+    assert len(calls) == 1, "one closer look at the header spot"
+    assert livemode.inventory_open(no_header, bytes(4 * w * h), w, h,
+                                   lambda *a: [{"text": "INVENTORY", "x": 0, "y": 0, "w": 9, "h": 9}])
+
+
+def test_vendor_and_stash_count_as_your_panels():
+    def line(t, x=385, y=199):
+        return {"text": t, "x": x, "y": y, "w": 120, "h": 16}
+    no = lambda *a: []
+    for t in ("BUY OR SELL", "Buyback ) @", "3 Results Found", "STASH"):
+        assert livemode.inventory_open([line(t, y=876)], b"", 1517, 1060, no), t
+    overlay = (0, 0, 1100, 50)
+    assert not livemode.inventory_open([line("Equip Y Stash", 400, 20)], b"", 1517, 1060, no, overlay), \
+        "the overlay's own text doesn't count"
+
+
 def test_skipped_items_name_the_line_that_could_not_be_read():
     import ui
     lines = _repaired_fixture("ring_compare4_ocr.json")
@@ -1626,7 +1742,7 @@ def test_skipped_items_name_the_line_that_could_not_be_read():
     assert res["lost"] == ["Rune Turn: TO FIRE RESISTANCE"], res["lost"]
     logged = []
     ov = _bare_overlay(last_item=None, view="overview", equipped={}, visible=True, refresh=lambda: None,
-                       message=lambda *a: None, on_new_item_shown=lambda: None,
+                       message=lambda *a: None, on_new_item_shown=lambda *a: None,
                        restart_collapse_timer=lambda: None)
     ov.variant = lambda: _gear_variant()
     orig = ui.log_error
@@ -1636,6 +1752,106 @@ def test_skipped_items_name_the_line_that_could_not_be_read():
     finally:
         ui.log_error = orig
     assert any("TO FIRE RESISTANCE" in m for m in logged), logged
+
+
+def _three_rings(rescued=True):
+    """Soul Loop hovered with a controller, Rage Spiral and Rune Turn shown as worn (game capture).
+    Rune Turn's fire resistance sits in a keyword frame, which OCR does not see at all."""
+    lines = _fixture("three_rings_ocr.json")
+    if rescued:
+        lines = lines + [{"text": "+29(20-30)% TO FIRE RESISTANCE", "x": 844, "y": 665, "w": 352, "h": 14}]
+    return lines
+
+
+def test_equipped_tooltip_is_never_the_new_item():
+    # the mouse rests on Rune Turn (EQUIPPED), the controller is on Soul Loop
+    res = livemode.read_screen(_three_rings(), _measured, cursor=(1020, 700))
+    assert "Soul Loop" in res["hovered"], res["hovered"]
+    worn = {t.splitlines()[3]: slot for t, slot in res["worn"]}
+    assert worn == {"Rage Spiral": 1, "Rune Turn": 2}, worn
+    assert "+29% to fire resistance" in [t for t, _ in res["worn"] if "Rune Turn" in t][0]
+
+
+def test_hidden_framed_line_marks_the_item_unreadable():
+    # without the rescue the labels still keep Rune Turn whole (EQUIPPED is reached) ...
+    res = livemode.read_screen(_three_rings(rescued=False), _measured, cursor=(1020, 700))
+    assert "Soul Loop" in res["hovered"], res["hovered"]
+    # ... but it is not saved with a stat missing
+    assert res["skipped"] == ["Rune Turn"], res["skipped"]
+    assert res["lost"] == ["Rune Turn: (IMPLICIT line)"], res["lost"]
+
+
+def test_rescue_reads_a_line_hidden_by_the_keyword_frame():
+    """Rune Turn, captured in game: '+29(20-30)% to [Fire Resistance]' inside the highlight frame."""
+    try:
+        ocr = livemode._Ocr()
+    except Exception:
+        print("   (skipped: Windows OCR not available)")
+        return
+    f = open(os.path.join(DATA, "framed_line.bgra"), "rb").read()
+    nl = f.index(b"\n")
+    w, h = map(int, f[:nl].split())
+    px = f[nl + 1:]
+    lines = [{"text": "REQUIRES: LEVEL 8", "x": 107, "y": 9, "w": 146, "h": 16},
+             {"text": "+17(10-19) TO MAXIMUM LIFE", "x": 81, "y": 71, "w": 232, "h": 18}]
+    got = [l["text"] for l in livemode.rescue_framed(lines, px, w, h, ocr)]
+    assert got == ["+29(20-30)% TO FIRE RESISTANCE"], got
+    # a plain gap, with no frame, finds nothing
+    assert livemode.rescue_framed(lines, bytes(len(px)), w, h, ocr) == []
+
+
+def test_cut_off_last_word_is_completed():
+    assert livemode._complete_last("+29% TO FIRE RESISTANC") == "+29% TO FIRE RESISTANCE"
+    assert livemode._complete_last("+29% TO FIRE RESISTANCE") == "+29% TO FIRE RESISTANCE"
+    assert livemode._complete_last("+5 TO LEVEL OF ALL") == "+5 TO LEVEL OF ALL"
+
+
+def test_second_look_finds_a_tooltip_whose_class_line_was_missed():
+    """Ornate Belt over the equipment panel: the full read misses BELT and REQUIRES."""
+    def L(text, x, y, w, h=16):
+        return {"text": text, "x": x, "y": y, "w": w, "h": h}
+    first = [L("ORNATE BELT OF FRUGALITY", 841, 446, 261, 17),
+             L("15% REDUCED CHARM CHARGES USED", 820, 560, 300, 15),
+             L("13% REDUCED CHARM CHARGES USED", 820, 591, 300, 15),
+             L("Equip", 968, 629, 46, 19)]
+    assert not livemode.find_tooltips(first)
+    seen = []
+
+    def ocr(px, w, h):                      # the 2x crop: report every line, in crop pixels
+        seen.append((w, h))
+        x0, y0 = 970 - (300 / 2.0 + 100), 446 - 40
+        full = first[:1] + [L("BELT", 951, 484, 38), L("REQUIRES: LEVEL 31", 893, 506, 155),
+                            L("HAS 2 CHARM SLOTS", 889, 537, 163)] + first[1:]
+        return [dict(l, x=(l["x"] - int(x0)) * 2, y=(l["y"] - y0) * 2, w=l["w"] * 2, h=l["h"] * 2) for l in full]
+
+    w, h = 1561, 1000
+    lines = livemode.second_look(first, bytes(w * h * 4), w, h, ocr)
+    tips = livemode.find_tooltips(lines)
+    assert len(seen) == 1 and len(tips) == 1, (seen, lines)
+    assert tips[0]["cls"] == "Belts" and tips[0]["requires"]["text"] == "REQUIRES: LEVEL 31"
+    assert abs(tips[0]["requires"]["x"] - 893) <= 1                 # mapped back to screen pixels
+    # a tooltip that was read fine is left alone (no extra OCR)
+    assert livemode.second_look(lines, b"", w, h, ocr) is lines and len(seen) == 1
+
+
+def test_repair_remembers_lines_whose_pixels_did_not_change():
+    calls = []
+
+    def ocr(px, w, h):
+        calls.append(1)
+        return [{"text": "+10(6-10)% TO FIRE RESISTANCE", "x": 5, "y": 5, "w": 200, "h": 20}]
+    w, h = 400, 100
+    px = bytearray(w * h * 4)
+    line = {"text": "TO FIRE RESISTANCE", "x": 180, "y": 40, "w": 150, "h": 14}
+    cache = {}
+    first = livemode.repair([line], bytes(px), w, h, ocr, cache=cache)
+    n = len(calls)
+    assert n >= 1 and first[0]["text"].startswith("+10(6-10)%"), first
+    again = livemode.repair([line], bytes(px), w, h, ocr, cache=cache)
+    assert len(calls) == n and again[0]["text"] == first[0]["text"]     # the same tooltip: no OCR
+    px[(45 * w + 200) * 4] = 255                                          # a different item there
+    livemode.repair([line], bytes(px), w, h, ocr, cache=cache)
+    assert len(calls) > n
 
 
 if __name__ == "__main__":
