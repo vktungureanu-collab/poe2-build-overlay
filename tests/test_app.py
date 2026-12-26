@@ -1353,6 +1353,12 @@ def test_repair_rereads_only_lines_that_lost_numbers():
     assert [l["text"] for l in junk] == [l["text"] for l in lines], "a re-read that doesn't fit is ignored"
 
 
+def test_installer_build_includes_auto_read():
+    wf = open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "release.yml"),
+              encoding="utf-8").read()
+    assert "--hidden-import personal_autoread" in wf, "it's loaded by name, so PyInstaller must be told"
+
+
 if __name__ == "__main__":
     import traceback
     n, failed = 0, []

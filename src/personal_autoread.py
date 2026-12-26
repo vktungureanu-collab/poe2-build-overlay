@@ -1,5 +1,5 @@
-"""Optional add-on: automatic screen reading. Loaded only when running from source; the
-installer doesn't include it. Off until switched on in the overlay's ⋯ menu.
+"""Optional add-on: automatic screen reading. Included in the installer, off until switched on
+in the overlay's ⋯ menu.
 
 Reads item tooltips off the screen automatically, without a key press, while the game is in
 front: hover an item and it's compared; hold Shift and the worn item shown next to it is saved.
@@ -137,6 +137,6 @@ def toggle(ov):
 
 
 def add_menu(m, ov, check):
-    check(m, "👁 Auto read (personal: breaks GGG's key-press rule)", ov.settings.get("auto_read"),
+    check(m, "👁 Auto read (breaks GGG's key-press rule)", ov.settings.get("auto_read"),
           lambda: toggle(ov))
     m.add_separator()

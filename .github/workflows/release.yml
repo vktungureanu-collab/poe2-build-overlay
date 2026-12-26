@@ -48,7 +48,7 @@ jobs:
           pyinstaller --noconfirm --windowed --name PoE2BuildOverlay
           --icon assets/icon.ico --paths src
           --add-data "overrides;overrides" --add-data "assets;assets"
-          --collect-all playwright
+          --collect-all playwright --hidden-import personal_autoread
           src/app.py
 
       - name: Build installer

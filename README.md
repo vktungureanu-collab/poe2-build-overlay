@@ -64,8 +64,7 @@ reading the screen "may only be performed once per manual key press". Nothing is
 ## Auto read (optional, breaks GGG's rule)
 `src/personal_autoread.py` reads tooltips automatically, without a key press, while the game is
 in front. **This breaks GGG's "once per manual key press" rule; your account is the one at risk.**
-It's off by default, isn't in the installer, and works only when running from source
-(`python src\app.py`). Switch it on in the ⋯ menu: **👁 Auto read**. It warns once before it
+It's off by default. Switch it on in the ⋯ menu: **👁 Auto read**. It warns once before it
 starts. Ctrl+Alt+V does the same within the rules.
 
 ## Controller (one button to check an item)

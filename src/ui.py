@@ -19,7 +19,7 @@ import livemode
 
 
 def load_plugin(name="personal_autoread"):
-    """An optional local add-on (not part of the app): a module with start/stop/add_menu."""
+    """The optional auto read add-on (a module with start/stop/add_menu), or None if absent."""
     try:
         import importlib
         mod = importlib.import_module(name)
