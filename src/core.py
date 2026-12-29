@@ -2,7 +2,9 @@
 import glob
 import json
 import os
+import difflib
 import re
+import unicodedata
 import shutil
 import sys
 
@@ -42,13 +44,14 @@ DEFAULT_SETTINGS = {
     "hotkey_read": "Ctrl+Alt+V",
     "auto_collapse_secs": 10,
     "auto_peek_secs": 5,          # auto read: how long a new check stays open
+    "show_details": True,         # the full report; Less shows only verdicts and ▲ / ▼ stats
     "collapsed": False,
     "auto_show_on_copy": True,
     "opacity": 0.95,
     "x": 0,
     "y": 0,
-    "width": 430,
-    "font_size": 11,
+    "width": 360,
+    "font_size": 9,
     "high_contrast": False,
     "auto_act": True,
     "auto_act_forward_only": True,
@@ -419,6 +422,10 @@ def parse_item(text):
                 m = re.search(r"Level (\d+)", v)
                 if m:
                     item["req_level"] = int(m.group(1))
+            elif k == "grants skill":
+                m = re.match(r"Level (\d+) (.+)", v.strip())
+                if m:
+                    item["granted"] = (int(m.group(1)), m.group(2).strip())
             elif k in ("armour", "evasion rating", "energy shield", "spirit"):
                 n = _NUM.search(v)
                 if n:
@@ -460,8 +467,36 @@ HEADLINE = [
 ]
 
 
+def _loose(key):
+    """A stat key as matched against the guide: spaces and accents don't count (OCR runs words
+    together, "+# tolevelof all ...", "damagé") and "more" counts as "increased"."""
+    key = unicodedata.normalize("NFKD", key)
+    key = "".join(c for c in key if not unicodedata.combining(c))
+    return re.sub(r"\bmore\b", "increased", key).replace(" ", "")
+
+
+def _near(a, b):
+    """Two loose keys that differ only by a letter or two OCR misread ("tolevevof")."""
+    if a.count("#") != b.count("#") or a[:2] != b[:2] or min(len(a), len(b)) < 16:
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.93
+
+
 def item_value(item, key):
-    return item["stats"].get(key, 0.0)
+    stats = item["stats"]
+    if key.startswith("__") or key == TOTAL_RES:
+        return stats.get(key, 0.0)
+    loose = item.get("_loose")
+    if loose is None:
+        loose = item["_loose"] = {}
+        for k, v in stats.items():
+            if not k.startswith("__") and k != TOTAL_RES:
+                lk = _loose(k)
+                loose[lk] = loose.get(lk, 0.0) + v
+    want = _loose(key)
+    if want in loose:
+        return loose[want]
+    return sum(v for lk, v in loose.items() if _near(lk, want))
 
 
 def evaluate(item, slot):
@@ -508,6 +543,9 @@ def verdict(new_eval, new_item, old_item, slot):
             return "UPGRADE  (+%.0f%% DPS)" % d_dps, "good"
         if d_dps < -5 and d_score < 10:
             return "DOWNGRADE  (%.0f%% DPS)" % d_dps, "bad"
+    better, worse = stat_changes(new_item, old_item, _build_keys(slot))
+    if better and worse and abs(d_score) <= 10:          # a trade-off: the game's DPS decides
+        return "MIXED  (guide fit %+.0f)" % d_score, "warn"
     if d_score > 3:
         return "UPGRADE  (guide fit +%.0f)" % d_score, "good"
     if d_score < -3:
@@ -595,8 +633,9 @@ def _signed(label, d):
         return num + label[1:]
     if label.startswith("Adds X to X "):
         return "%s %s (average)" % (label[len("Adds X to X "):].capitalize(), num)
-    if " X " in label:
-        return label.replace(" X ", " %s " % num, 1)
+    m = re.search(r" X(%?) ", label)                   # "Gain X% of damage as ..." / "Gain X life ..."
+    if m:
+        return label[:m.start()] + " %s%s " % (num, m.group(1)) + label[m.end():]
     return "%s %s" % (label, num)
 
 
@@ -611,11 +650,70 @@ def stat_changes(new, old, keys):
     return better, worse
 
 
-def _stat_lines(new, old, slot, indent="     "):
+def _stat_lines(new, old, slot, indent="   "):
     """▲ / ▼ lines for the stats the guide asks for in this slot."""
     better, worse = stat_changes(new, old, _build_keys(slot))
     return ([(indent + "▲ " + t, "good") for t, _ in better] +
             [(indent + "▼ " + t, "bad") for t, _ in worse])
+
+
+_OFFENCE = re.compile(r"damage|critical|level of all|cast speed|attack speed")
+
+
+def _extra_lines(new, old, slot, indent="   ", most=4):
+    """Damage stats the guide doesn't ask for: they change the game's DPS too."""
+    guide = [_loose(k) for k in _build_keys(slot)]
+    keys, seen = [], set()
+    for it in (new, old):
+        for k in it["stats"]:
+            lk = _loose(k)
+            if (k.startswith("__") or k == TOTAL_RES or not _OFFENCE.search(k) or lk in seen
+                    or any(lk == g or _near(lk, g) for g in guide)):
+                continue
+            seen.add(lk)
+            keys.append(k)
+    better, worse = stat_changes(new, old, keys)
+    out = [(indent + "▲ " + t, "good") for t, _ in better] + [(indent + "▼ " + t, "bad") for t, _ in worse]
+    gn, go = new.get("granted"), old.get("granted")
+    if gn and go and gn != go:
+        same = gn[1].lower() == go[1].lower()
+        text = ("%s level %d → %d" % (gn[1], go[0], gn[0]) if same
+                else "grants %s %d (was %s %d)" % (gn[1], gn[0], go[1], go[0]))
+        up = gn[0] > go[0] if same else None
+        out.insert(0, (indent + ("▲ " if up else "▼ " if up is False else "● ") + text,
+                       "good" if up else "bad" if up is False else "dim"))
+    if not out:
+        return []
+    return [(indent + "Not in the guide:", "dim")] + out[:most]
+
+
+def _same_item(a, b):
+    """The item you hover is the one you wear (OCR may differ by a letter or two)."""
+    if (a["name"], a["base"]) != (b["name"], b["base"]):
+        return False
+    ka, kb = set(map(_loose, a["stats"])), set(map(_loose, b["stats"]))
+    return len(ka ^ kb) <= 2
+
+
+def _own_lines(item, slot, indent="   ", most=5):
+    """For the item you wear: its build stats first, then its damage stats, as written on it."""
+    guide = [_loose(k) for k in _build_keys(slot)]
+    def text(key, v):
+        label, t = pretty_key(key), _signed(pretty_key(key), v)
+        return t if label.startswith("+") else t.replace("+", "", 1)
+    build, other = [], []
+    for key, v in item["stats"].items():
+        if key.startswith("__") or key == TOTAL_RES or not v:
+            continue
+        lk = _loose(key)
+        if any(lk == g or _near(lk, g) or _loose(re.sub(r"\bmore\b", "increased", key)) == g for g in guide):
+            build.append((indent + "• " + text(key, v), "val"))
+        elif _OFFENCE.search(key):
+            other.append((indent + "• " + text(key, v), "dim"))
+    g = item.get("granted")
+    if g:
+        other.append((indent + "• grants %s level %d" % (g[1], g[0]), "dim"))
+    return (build + other)[:most]
 
 
 _HANDS = ("Ring1", "Ring2")
@@ -631,7 +729,7 @@ def ring_headlines(item, variant, equipped, equip_key="F7"):
     fits = fit_slots(item, variant)
     if not fits:
         return None
-    sides, better, worse = [], [], 0
+    sides, better, worse, mixed = [], [], 0, 0
     for inv in _HANDS:
         slot = next((s for s, _ in fits if s["inv"] == inv), None) or dict(fits[0][0], id=inv + ":0", inv=inv)
         label = SLOT_LABELS[inv]
@@ -641,6 +739,7 @@ def ring_headlines(item, variant, equipped, equip_key="F7"):
             sides.append(("● %s: nothing saved (%s saves one)" % (label, equip_key), "dim", None, None))
             continue
         parts, tag = _vs(item, slot, old, equip_key)
+        mixed += parts[0] == "MIXED"
         if tag == "good":
             better.append("%s (%s)" % (label, old["name"]))
         worse += tag == "bad"
@@ -655,9 +754,37 @@ def ring_headlines(item, variant, equipped, equip_key="F7"):
         head = ("▲ Better than your %s" % better[0], "good")
     elif worse == saved:
         head = ("▼ Worse than %s" % ("both your rings" if saved == 2 else "your saved ring"), "bad")
+    elif mixed:
+        head = ("● Mixed: some build stats better, some worse", "warn")
     else:
         head = ("● About the same as your rings", "warn")
     return [head + (None, None)] + sides
+
+
+DETAILS = "details"     # marker line in a report: everything after it is the detail part
+
+
+def compact_lines(lines):
+    """The short report: name, verdicts and the build's ▲ / ▼ stats.
+
+    A verdict with ▲ / ▼ lines under it drops the numbers after " · " (they're listed below).
+    """
+    cut = next((i for i, (_, tag) in enumerate(lines) if tag == DETAILS), len(lines))
+    out = tidy_lines(lines[:cut])
+    # a warning or the weapon's DPS right after the marker still matters
+    out += [(t, tag) for t, tag in lines[cut + 1:cut + 4] if tag in ("warn", "val") and t.startswith(("⚠", "DPS"))]
+    return out
+
+
+def tidy_lines(lines):
+    """A verdict with ▲ / ▼ lines under it drops the numbers after " · ": they're listed below."""
+    out = []
+    for i, (text, tag) in enumerate(lines):
+        nxt = lines[i + 1][0].lstrip() if i + 1 < len(lines) else ""
+        if isinstance(tag, tuple) and "headline" in tag and nxt[:1] in ("▲", "▼") and " · " in text:
+            text = text.split(" · ")[0]
+        out.append((text, tag))
+    return out
 
 
 def build_report(item, variant, equipped):
@@ -674,10 +801,17 @@ def build_report(item, variant, equipped):
         old_text = equipped.get(slot0["id"]) if slot0 else None
         heads = [head + (parse_item(old_text) if old_text else None, slot0)] if head else []
     for text, tag, old, slot in heads:            # the answer first: verdict, then the build's stats
+        if old and slot and _same_item(item, old):
+            where = " (%s)" % SLOT_LABELS.get(slot["inv"], slot["inv"]) if slot["inv"] in _HANDS else ""
+            add("● This is the one you wear" + where, ("dim", "headline"))
+            for line in _own_lines(item, slot):
+                add(*line)
+            continue
         add(text, (tag, "headline"))
         if old and slot:
-            for line in _stat_lines(item, old, slot):
+            for line in _stat_lines(item, old, slot) + _extra_lines(item, old, slot):
                 add(*line)
+    add("", DETAILS)                              # the compact panel stops here
     sub = "%s · %s" % (item["class"], item["rarity"])
     if item["req_level"]:
         sub += " · req lvl %d" % item["req_level"]
@@ -698,16 +832,18 @@ def build_report(item, variant, equipped):
 
     best_slot, best_eval = fits[0]
     add("", "")
-    add("▶ %s   guide base: %s %s   (from lvl %d)" % (
+    add("▶ %s · base %s %s · lvl %d" % (
         best_slot["label"], best_slot["base"], "✓" if best_eval["base_ok"] else "≠",
         best_slot["level"]), "h")
     if not best_slot["reqs"]:
         add("   No stat targets for this slot in %s." % variant["label"], "dim")
     for r, have, ok in best_eval["rows"]:
         mark = "✓" if ok else "✗"
-        add("   %s %-44s %s / %g" % (mark, pretty_key(r["key"])[:44], fmt(have), r["min"]),
+        name = pretty_key(r["key"])
+        name = name if len(name) <= 32 else name[:31] + "…"     # the numbers stay on the line
+        add(" %s %s  %s/%g" % (mark, name, fmt(have), r["min"]),
             "good" if ok else "bad")
-    add("   Guide fit %.0f%%  (%d/%d targets)" % (best_eval["score"], best_eval["met"], best_eval["n"]), "val")
+    add(" Guide fit %.0f%%  (%d/%d targets)" % (best_eval["score"], best_eval["met"], best_eval["n"]), "val")
 
     old_text = equipped.get(best_slot["id"])
     old_item = parse_item(old_text) if old_text else None
@@ -726,7 +862,7 @@ def build_report(item, variant, equipped):
             if a or b:
                 parts.append("%s %s" % (lab, delta(a, b)))
         if parts:
-            add("   " + "   ".join(parts), "val")
+            add(" " + "  ".join(parts), "val")
     else:
         add("No equipped item saved for %s (F7 to set)" % best_slot["label"], "dim")
     add(v, tag)
@@ -750,7 +886,7 @@ def build_report(item, variant, equipped):
             if s["reqs"]:
                 now, after = build_impact(item, s, variant, equipped)
                 extra = ", build %+.0f" % (after - now)
-            add("   %s (%s%s): %d/%d targets, fit %.0f%%%s" % (
+            add(" %s (%s%s): %d/%d, fit %.0f%%%s" % (
                 s["label"], s["base"], " ✓" if e["base_ok"] else "", e["met"], e["n"], e["score"], extra),
                 "dim")
     return out, [s for s, _ in fits]

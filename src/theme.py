@@ -7,7 +7,7 @@ high contrast.
 """
 import sys
 
-MIN_FONT, MAX_FONT, DEFAULT_FONT = 8, 20, 11
+MIN_FONT, MAX_FONT, DEFAULT_FONT = 7, 20, 9
 OPACITY_CHOICES = (1.0, 0.95, 0.9, 0.85)
 
 SPACE = {"xs": 2, "sm": 4, "md": 8, "lg": 12}    # pixels
@@ -115,8 +115,8 @@ def fonts(size, families=None):
     return {
         "ui": (ui, size),
         "ui_bold": (ui, size, "bold"),
-        "title": (ui, size + 3, "bold"),
-        "heading": (ui, size + 1, "bold"),
+        "title": (ui, size + 1, "bold"),
+        "heading": (ui, size, "bold"),
         "body": (mono, size),
         "body_bold": (mono, size, "bold"),
         "small": (ui, max(MIN_FONT - 1, size - 1)),

@@ -39,11 +39,21 @@ click **More info → Run anyway**. Run PoE2 in **Windowed Fullscreen**.
 Right-click the overlay or press **⋯** for everything else (builds, acts, equip into a specific
 slot, text size, opacity, auto-collapse, move to a corner, updates).
 
-The first line of every item check answers the question: **▲ UPGRADE**, **▼ DOWNGRADE** or
-**● SIDEGRADE** against the item you saved as equipped (F7), with weapon DPS before → after,
-e.g. `▼ DOWNGRADE · DPS 44.3 → 24.0 (-20.3, -46%)`. The collapsed bar shows the same line.
-For other gear only the stats your guide asks for in that slot are compared, and each one is
-listed under the verdict: **▲** better, **▼** worse.
+The first line of every item check answers the question: **▲ UPGRADE**, **▼ DOWNGRADE**,
+**● MIXED** or **● SIDEGRADE** against the item you saved as equipped (F7), with weapon DPS
+before → after, e.g. `▼ DOWNGRADE · DPS 44.3 → 24.0 (-20.3, -46%)`. The collapsed bar shows the
+same line. For other gear only the stats your guide asks for in that slot are compared, and each
+one is listed under the verdict: **▲** better, **▼** worse.
+- **MIXED**: better on some of the guide's stats and worse on others. The overlay can't work out
+  spell DPS, so the game's skill panel decides.
+- **Not in the guide**: damage stats the guide doesn't list (extra damage, more / increased damage,
+  crit, skill levels, the granted skill's level) are shown under the verdict too.
+- Hovering the item you already wear lists its stats instead of comparing it with itself.
+- Stats match even when text recognition garbles a letter, an accent or a space;
+  "more" damage counts toward an "increased" target.
+
+The panel shows the full report by default. **Less** shows only the verdict and the ▲ / ▼
+stats; **Details** brings the rest back.
 
 ## Screen read (Ctrl+Alt+V)
 Hover an item and press **Ctrl+Alt+V**. The overlay reads the tooltip off the screen once, with
@@ -58,6 +68,8 @@ the game shows both worn rings (top = left, bottom = right) and the overlay save
 A new ring is then checked against both: one verdict per hand, plus a line saying which one it beats.
 A tooltip that says *Equipped* is never taken as the new item, wherever the mouse is (controller).
 **Flasks:** hover the flask you wear. Life or mana is worked out from the tooltip.
+**Uniques:** a class line with a word in front ("Ezomyte Boots") is read; flavour text is skipped.
+**Inspect mode / controller:** the Equip and Sell Item buttons count as an open panel.
 
 Value ranges (inspect mode, and the controller's compare view) make text recognition drop some
 numbers; the overlay re-reads those lines closer up. The game's highlight frame around a keyword

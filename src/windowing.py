@@ -4,7 +4,7 @@ Areas are monitor work areas as (left, top, right, bottom), taskbar excluded.
 """
 import sys
 
-MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 320, 1400, 430
+MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 260, 1400, 360
 MIN_COLUMNS = 30
 TEXT_PAD_COLS = 4          # text padding + side strips, in character columns
 SNAP_PX = 16               # how close to an edge before the window sticks to it

@@ -10,7 +10,7 @@ import gamelog
 import importer
 import updater
 from core import (BUILDS_DIR, DEFAULT_SETTINGS, EQUIPPED_PATH, SETTINGS_PATH, build_overview,
-                  build_report,
+                  build_report, compact_lines, tidy_lines, DETAILS,
                   ensure_data_dir, list_builds, resource_dir, load_build, load_json, log_error, parse_item, save_json, SLOT_LABELS, worn_slot)
 from version import __version__
 from winsys import clipboard_seq, set_click_through, start_hotkeys
@@ -33,7 +33,7 @@ import theme
 import windowing
 
 TEXT_TAGS = ("fg", "dim", "good", "bad", "warn", "val", "title", "h", "accent")
-_VERDICT_WORDS = ("GRADE", "fit for", "Meets", "Poor fit", "Good fit")
+_VERDICT_WORDS = ("GRADE", "MIXED", "fit for", "Meets", "Poor fit", "Good fit")
 
 
 def verdict_state(lines):
@@ -171,18 +171,23 @@ class Overlay:
         top.pack(fill="x")
         self.menu_btn = self.make_button(top, "⋯", self.open_menu_from_button,
                                          "Menu  (right-click anywhere · Shift+F10)", kind="icon")
-        self.menu_btn.pack(side="right", padx=(2, 6), pady=4)
+        self.menu_btn.pack(side="right", padx=(2, 4), pady=1)
         self.fold_btn = self.make_button(top, "▾", self.toggle_collapse,
                                          "Collapse / expand  (%s · Esc)" % s["hotkey_collapse"], kind="icon")
-        self.fold_btn.pack(side="right", pady=4)
+        self.fold_btn.pack(side="right", pady=1)
         self.update_btn = self.make_button(top, "", self.install_update,
                                            "Download, verify and install the update", kind="primary")
         self.bar = tk.Label(top, text="", bg=C["surface"], fg=C["title"], font=F["ui_bold"],
-                            anchor="w", padx=12, pady=7, cursor="fleur")
+                            anchor="w", padx=8, pady=3, cursor="fleur")
         self.bar.pack(side="left", fill="x", expand=True)
         self.bar.bind("<Double-Button-1>", lambda e: self.toggle_collapse())
         Tooltip(self, self.bar, "Drag to move · double-click to collapse")
 
+        # messages ("✔ Saved ...") get their own line below the report (packed when shown):
+        # anything that moves the report text can leave stale pixels on this see-through window
+        self.status = tk.Label(frame, text="", bg=C["bg"], fg=C["dim"], font=F["small"], anchor="w",
+                               justify="left", padx=8, pady=1, wraplength=max(200, s.get("width", 360) - 20))
+        self._msgs = []
         self.body = tk.Frame(frame, bg=C["bg"])
         self.body.pack(fill="both", expand=True)
         self.strip = tk.Frame(self.body, bg=C["neutral"], width=4)   # verdict colour at a glance
@@ -195,16 +200,16 @@ class Overlay:
         self.grip.bind("<ButtonRelease-1>", self.resize_end)
         Tooltip(self, self.grip, "Drag to resize the width")
         self.text = tk.Text(self.body, bg=C["bg"], fg=C["fg"], bd=0, highlightthickness=0,
-                            font=F["body"], wrap="word", padx=12, pady=10, spacing1=1, spacing3=2,
+                            font=F["body"], wrap="word", padx=6, pady=3, spacing1=0, spacing3=0,
                             width=windowing.width_to_columns(s["width"], self._char_px()), height=6,
                             cursor="arrow", takefocus=0, insertwidth=0,
                             selectbackground=C["button_hover"], selectforeground=C["fg"])
         self.text.pack(side="left", fill="both", expand=True)
         for tag in TEXT_TAGS:
             self.text.tag_configure(tag, foreground=C[tag])
-        self.text.tag_configure("title", font=F["title"], spacing3=6)
+        self.text.tag_configure("title", font=F["title"], spacing3=1)
         self.text.tag_configure("h", font=F["body_bold"])
-        self.text.tag_configure("headline", font=F["heading"], spacing1=2, spacing3=6)
+        self.text.tag_configure("headline", font=F["heading"], spacing1=0, spacing3=0)
         self.buttons = tk.Frame(frame, bg=C["surface"])
         self.buttons.pack(fill="x")
 
@@ -222,14 +227,14 @@ class Overlay:
         else:
             bg, hover = C["button"], C["button_hover"]
             fg = C["accent"] if kind == "accent" else C["fg"]
-            font = F["icon"] if kind == "icon" else (F["ui_bold"] if kind == "accent" else F["ui"])
+            font = F["icon"] if kind == "icon" else F["small"]
         # Tk on Windows ignores a Button's highlight ring, so the ring is a 2 px frame
         # around it: the focus colour when it has keyboard focus, else the resting outline.
         rest = C.get("button_ring") or parent["bg"]
-        ring = tk.Frame(parent, bg=rest, padx=2, pady=2)
+        ring = tk.Frame(parent, bg=rest, padx=1, pady=1)
         b = tk.Button(ring, text=text, command=command, font=font, bg=bg, fg=fg,
                       activebackground=hover, activeforeground=fg, relief="flat", bd=0,
-                      padx=6 if kind == "icon" else 12, pady=0 if kind == "icon" else 3,
+                      padx=5 if kind == "icon" else 7, pady=0 if kind == "icon" else 1,
                       cursor="hand2", takefocus=1, highlightthickness=0)
         b.pack()
         b.outer = ring
@@ -455,6 +460,7 @@ class Overlay:
 
     def apply_width(self, px):
         self.text.config(width=windowing.width_to_columns(px, self._char_px()))
+        self.status.config(wraplength=max(200, px - 20))
         self.fit_height()
 
     def rebuild_ui(self):
@@ -527,10 +533,11 @@ class Overlay:
             self.summary = text[:70]
             self.update_bar()
             return
-        self.text.config(state="normal")
-        self.text.insert("1.0", text + "\n", tag)
-        self.text.config(state="disabled")
-        self.fit_height()
+        self._msgs = (self._msgs + [(text, tag)])[-3:]
+        self.status.config(text="\n".join(t for t, _ in self._msgs),
+                           fg=self.C.get(self._msgs[-1][1], self.C["fg"]))
+        if not self.status.winfo_ismapped():
+            self.status.pack(fill="x", after=self.body)   # below: the report never shifts
 
     # ---------------------------------------------------------------- builds
     def load_current_build(self):
@@ -722,6 +729,7 @@ class Overlay:
 
     def _apply_collapsed(self, c):
         if c:
+            self.status.pack_forget()
             self.body.pack_forget()
             self.buttons.pack_forget()
             self.fold_btn.config(text="▸")
@@ -736,14 +744,20 @@ class Overlay:
 
     # ---------------------------------------------------------------- drawing
     def show_lines(self, lines):
+        self._msgs = []
+        self.status.pack_forget()       # a new report: earlier messages are done
         t = self.text
         t.config(state="normal")
         t.delete("1.0", "end")
         for txt, tag in lines:
+            if tag == DETAILS:
+                continue                # only marks where the details start
             if txt:
                 t.insert("end", txt + "\n", tag)
             else:
                 t.insert("end", "\n")
+        while t.get("end-2c") == "\n" and t.index("end-2c") != "1.0":
+            t.delete("end-2c")          # no blank lines at the bottom
         t.config(state="disabled")
         self.fit_height()
         # the bar text changes with the report, which can change the window width and so
@@ -759,12 +773,25 @@ class Overlay:
         try:
             import tkinter.font as tkfont
             line_px = tkfont.Font(root=self.root, font=self.F["body"]).metrics("linespace")
-            px = t.count("1.0", "end-1c", "update", "ypixels")
+            px = t.count("1.0", "end", "update", "ypixels")   # to "end": the last line counts too
             px = px[0] if isinstance(px, tuple) else px
             n = -(-int(px or 0) // max(1, line_px))            # ceil
         except Exception:
             n = int(t.index("end-1c").split(".")[0])
         t.config(height=min(max(n, 3), 40))
+        self._repaint()
+
+    def _repaint(self):
+        """Have Windows redraw the whole window: after a resize the see-through (layered)
+        window sometimes keeps old pixels, which showed as the top lines twice."""
+        try:
+            import ctypes
+            self.root.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+            # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW
+            ctypes.windll.user32.RedrawWindow(hwnd, None, None, 0x1 | 0x4 | 0x80 | 0x100)
+        except Exception:
+            pass
 
     def show_overview(self):
         self.view = "overview"
@@ -821,21 +848,31 @@ class Overlay:
         self.summary = ("%s: %s" % (self.last_item["name"][:22], head)) if head else ""
         self._set_strip(verdict_state(lines))
         self.update_bar()
-        self.show_lines(lines)
+        details = self.settings.get("show_details", True)
+        self.show_lines(tidy_lines(lines) if details else compact_lines(lines))
         C, F = self.C, self.F
         if slots:
             self.tk.Label(self.buttons, text="Equip as", bg=C["surface"], fg=C["dim"],
-                          font=F["small"]).pack(side="left", padx=(12, 4), pady=6)
+                          font=F["small"]).pack(side="left", padx=(8, 2), pady=3)
             for i, s in enumerate(slots[:4]):
                 hint = "Save the copied item as your equipped %s" % s["label"]
                 if i == 0:
                     hint += "  (%s)" % self.settings["hotkey_equip"]
                 self.make_button(self.buttons, s["label"].replace("Set ", "S").replace(" · ", " "),
                                  lambda sid=s["id"]: self.equip(sid), hint).pack(
-                    side="left", padx=2, pady=6)
+                    side="left", padx=1, pady=3)
         self.make_button(self.buttons, "Build check", self.show_overview,
                          "What to upgrade next across the build (%s)" % self.settings.get(
-                             "hotkey_overview", "F10"), kind="accent").pack(side="right", padx=8, pady=6)
+                             "hotkey_overview", "F10"), kind="accent").pack(side="right", padx=(2, 6), pady=3)
+        self.make_button(self.buttons, "Less" if details else "Details", self.toggle_details,
+                         "Hide the guide targets and other slots" if details
+                         else "Show the guide targets, build fit and other slots").pack(
+            side="right", padx=1, pady=3)
+
+    def toggle_details(self):
+        self.settings["show_details"] = not self.settings.get("show_details", True)
+        save_json(SETTINGS_PATH, self.settings)
+        self.refresh()
 
     def equip(self, slot_id=None):
         if not self.last_item:

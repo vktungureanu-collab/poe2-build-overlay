@@ -962,7 +962,7 @@ def test_only_the_stats_the_build_asks_for_are_compared():
     eq = {"Ring1:0": _ring("Rune Turn", 17) + "+80 to Accuracy Rating\n", "Ring2:0": _ring("Miracle Grip", 40)}
     lines, _ = core.build_report(new, v, eq)
     head = [t for t, tag in lines if isinstance(tag, tuple) and "headline" in tag]
-    stats = [t.strip() for t, tag in lines if tag in ("good", "bad") and t.startswith("     ")]
+    stats = [t.strip() for t, tag in lines if tag in ("good", "bad") and t.lstrip()[:1] in ("▲", "▼")]
     assert "▲ +13% to fire resistance" in stats and "▲ +13 to maximum life" in stats, stats
     assert not any("evasion" in t or "accuracy" in t for t in stats + head), (stats, head)
     assert "Fire res +13" in head[1], head
@@ -1733,6 +1733,17 @@ def test_vendor_and_stash_count_as_your_panels():
         "the overlay's own text doesn't count"
 
 
+def test_controller_equip_button_means_your_item():
+    """Inspect mode hides the panel headings; only your own items get Equip / Sell Item."""
+    def line(t):
+        return {"text": t, "x": 1190, "y": 840, "w": 80, "h": 22}
+    no = lambda *a: []
+    for t in ("Equip", "X Equip", "Equip Y Sell Item", "Y Sell Item"):
+        assert livemode.inventory_open([line(t)], b"", 1727, 1078, no), t
+    for t in ("EQUIPPED", "Pick Up", "Equip as", "vs equipped: Rage Spiral"):
+        assert not livemode.inventory_open([line(t)], bytes(1727 * 1078 * 4), 1727, 1078, no), t
+
+
 def test_skipped_items_name_the_line_that_could_not_be_read():
     import ui
     lines = _repaired_fixture("ring_compare4_ocr.json")
@@ -1852,6 +1863,149 @@ def test_repair_remembers_lines_whose_pixels_did_not_change():
     px[(45 * w + 200) * 4] = 255                                          # a different item there
     livemode.repair([line], bytes(px), w, h, ocr, cache=cache)
     assert len(calls) > n
+
+
+def test_compact_report_keeps_verdicts_and_build_stats_only():
+    v = _ring_variant()
+    new = core.parse_item(_ring("Soul Loop", 30))
+    eq = {"Ring1:0": _ring("Rune Turn", 17), "Ring2:0": _ring("Miracle Grip", 40)}
+    lines, _ = core.build_report(new, v, eq)
+    short = core.compact_lines(lines)
+    texts = [t for t, _ in short]
+    assert len(short) < len(lines) / 2, (len(short), len(lines))
+    assert texts[0].startswith("Soul Loop")
+    assert any(t.startswith("▲ Better than") for t in texts), texts
+    # a hand's verdict keeps its word, the numbers are the ▲ / ▼ lines under it
+    hand = next(t for t in texts if t.startswith("▲ Left ring ("))
+    assert hand == "▲ Left ring (Rune Turn): UPGRADE", hand
+    assert any(t.lstrip()[:1] in ("▲", "▼") for t in texts[2:]), texts
+    assert not any("Guide fit" in t or "Other slots" in t or "Build fit" in t for t in texts), texts
+    # the full report still has everything, and the bar line keeps its numbers
+    full = [t for t, _ in lines]
+    assert any("Guide fit" in t for t in full) and any(" · " in t for t in full if "Left ring (" in t)
+
+
+def test_gold_header_misreads_are_put_right():
+    assert livemode._class_of("POOTS") == ("Boots", None)        # Storm Goad's class line at 3x
+    assert livemode._class_of("RING") == ("Rings", None)
+    assert livemode._class_of("KING") == (None, None)            # short words need an exact read
+    assert livemode.fix_framed("+i8% TO COLD RESISTANCE") == "+18% TO COLD RESISTANCE"
+    assert livemode.fix_framed("+h8% TO COLD RESISTANCE") == "+18% TO COLD RESISTANCE"
+    assert livemode.fix_framed("+18% TO FIRE RESISTANCE") == "+18% TO FIRE RESISTANCE"
+
+
+def test_second_look_tries_a_bigger_enlargement():
+    """Storm Goad: at 2x the gold header's BOOTS line is still missed, at 3x it reads."""
+    def L(text, x, y, w, h=15):
+        return {"text": text, "x": x, "y": y, "w": w, "h": h}
+    first = [L("ENERGY SHIELD: 58", 1398, 558, 150), L("REQUIRES: LEVEL 27, 38 INT", 1365, 589, 215),
+             L("+18 TO MAXIMUM ENERGY SHIELD", 1338, 620, 269), L("Equip", 1471, 792, 45, 19)]
+    scales = []
+
+    def ocr(px, w, h):
+        k = 2 if w % 2 == 0 and w // 2 == x1 - x0 else 3
+        scales.append(k)
+        names = [L("STORM GOAD", 1408, 476, 128), L("SILK SLIPPERS", 1408, 499, 128)]
+        full = names + ([L("POOTS", 1447, 535, 50)] if k == 3 else []) + first
+        return [dict(l, x=(l["x"] - x0) * k, y=(l["y"] - y0) * k, w=l["w"] * k, h=l["h"] * k) for l in full]
+
+    half = 269 / 2.0 + 100
+    x0, x1 = int(1473 - half), int(1473 + half)
+    y0 = 558 - 100
+    w, h = 1746, 1078
+    lines = livemode.second_look(first, bytes(w * h * 4), w, h, ocr)
+    tips = livemode.find_tooltips(lines)
+    assert scales == [2, 3], scales
+    assert len(tips) == 1 and tips[0]["cls"] == "Boots", tips
+    assert [n["text"] for n in tips[0]["names"]] == ["STORM GOAD", "SILK SLIPPERS"]
+
+
+def test_guide_stats_match_run_together_words_and_more_damage():
+    staff = core.parse_item("Item Class: Staves\nRarity: Rare\n--------\nPlague Call\nDruidic Staff\n--------\n"
+                            "Requires: Level 18\n--------\n19% more spell damage\n10% increased spell damage\n"
+                            "+2 tolevelof all physical spell skills\n")
+    assert core.item_value(staff, "#% increased spell damage") == 29      # more counts as increased
+    assert core.item_value(staff, "+# to level of all physical spell skills") == 2
+    assert core.item_value(staff, "+# to maximum life") == 0
+
+
+def test_misread_letters_still_match_the_guide_stat():
+    staff = core.parse_item("Item Class: Staves\nRarity: Rare\n--------\nPlague Call\nDruidic Staff\n--------\n"
+                            "Requires: Level 18\n--------\n19% more spell damagé\n"
+                            "+2 tolevevof all physical spell skills\n+30% to cold resistance\n")
+    assert core.item_value(staff, "+# to level of all physical spell skills") == 2
+    assert core.item_value(staff, "#% increased spell damage") == 19
+    # different stats never match each other
+    assert core.item_value(staff, "+#% to fire resistance") == 0
+    assert core.item_value(staff, "+# to level of all cold spell skills") == 0
+    assert core.item_value(staff, "+# to level of all chaos spell skills") == 0
+
+
+def _staff_variant():
+    return {"label": "Act 3", "slots": [{"id": "Weapon1:0", "inv": "Weapon1", "label": "Set 1 · Main hand",
+             "base": "Ashen Staff", "level": 1, "reqs": [{"key": "#% increased spell damage", "min": 50},
+                                                       {"key": "+# to level of all physical spell skills", "min": 2}]}]}
+
+
+_PLAGUE = ("Item Class: Staves\nRarity: Rare\n--------\nPlague Call\nDruidic Staff\n--------\n"
+           "Requires: Level 18\nGrants Skill: Level 8 Crushing Earth\n--------\n19% more spell damage\n"
+           "46% increased critical hit chance for spells\n+2 to level of all physical spell skills\n")
+_SPIRE = ("Item Class: Staves\nRarity: Rare\n--------\nChimeric Spire\nDruidic Staff\n--------\n"
+          "Requires: Level 23\nGrants Skill: Level 11 Crushing Earth\n--------\n"
+          "Gain 28% of damage as extra lightning damage\n39% more spell damage\n"
+          "65% increased critical hit chance for spells\n+1 to level of all physical spell skills\n")
+
+
+def test_trade_off_on_the_build_stats_is_mixed_not_a_downgrade():
+    import ui
+    v = _staff_variant()
+    head, tag = core.compare_headline(core.parse_item(_SPIRE), v, {"Weapon1:0": _PLAGUE})
+    assert head.startswith("● MIXED") and tag == "warn", head
+    lines, _ = core.build_report(core.parse_item(_SPIRE), v, {"Weapon1:0": _PLAGUE})
+    texts = [t.strip() for t, _ in lines]
+    i = texts.index("Not in the guide:")
+    extra = texts[i + 1:i + 5]
+    assert "▲ Crushing Earth level 8 → 11" in extra, extra
+    assert "▲ Gain +28% of damage as extra lightning damage" in extra, extra
+    assert "▲ +19% increased critical hit chance for spells" in extra, extra
+    assert ui.verdict_state(lines) == "warn"
+    # better on every build stat is still an upgrade
+    better = _SPIRE.replace("+1 to level", "+2 to level")
+    assert core.compare_headline(core.parse_item(better), v, {"Weapon1:0": _PLAGUE})[1] == "good"
+
+
+def test_unique_class_line_with_a_word_in_front():
+    """The Knight-errant: 'EZOMYTE BOOTS' is its class line; a ring's 'RUBY RING' is a base name."""
+    def L(text, y, w, x=None):
+        return {"text": text, "x": (1165 - w / 2.0) if x is None else x, "y": y, "w": w, "h": 15,
+                "rgb": [175, 96, 37], "red": 0}
+    boots = [L("THE KNIGHT-ERRANT", 243, 198), L("MAIL SABATONS", 266, 149), L("EZOMYTE BOOTS", 304, 130),
+             L("ARMOUR: 42", 326, 99), L("REQUIRES: LEVEL 6", 379, 146),
+             L("10% INCREASED MOVEMENT SPEED", 410, 277), L("SOME SEARCH FOREVER FOR THEIR PATH.", 574, 320)]
+    tips = livemode.find_tooltips(boots)
+    assert len(tips) == 1 and tips[0]["cls"] == "Boots", tips
+    assert [n["text"] for n in tips[0]["names"]] == ["THE KNIGHT-ERRANT", "MAIL SABATONS"]
+    assert all("SEARCH" not in l["text"] for l in tips[0]["body"]), "flavour text isn't a mod"
+    ring = [L("SOUL LOOP", 243, 100), L("RUBY RING", 266, 100), L("RING", 304, 40), L("+10 TO MAXIMUM LIFE", 330, 200)]
+    tips = livemode.find_tooltips(ring)
+    assert len(tips) == 1 and [n["text"] for n in tips[0]["names"]] == ["SOUL LOOP", "RUBY RING"], tips
+
+
+def test_hovering_the_item_you_wear_lists_its_stats():
+    sorrow = ("Item Class: Staves\nRarity: Rare\n--------\nSorrow Spell\nGelid Staff\n--------\n"
+              "Requires: Level 6\nGrants Skill: Level 3 Freezing Shards\n--------\n44% more spell damage\n"
+              "+1 to level of all cold spell skills\n21% increased critical spell damage bonus\n"
+              "Gain 6 life per enemy killed\n")
+    worn = sorrow.replace("Gain 6", "Gaim 6")              # a re-read differs by a letter
+    lines, _ = core.build_report(core.parse_item(sorrow), _staff_variant(), {"Weapon1:0": worn})
+    texts = [t.strip() for t, _ in lines]
+    assert "● This is the one you wear" in texts, texts
+    assert "• 44% more spell damage" in texts and "• +1 to level of all cold spell skills" in texts, texts
+    assert "• grants Freezing Shards level 3" in texts
+    assert not any("SIDEGRADE" in t for t in texts[:4]), texts
+    # a different staff is still compared
+    lines, _ = core.build_report(core.parse_item(_SPIRE), _staff_variant(), {"Weapon1:0": sorrow})
+    assert not any("one you wear" in t for t, _ in lines)
 
 
 if __name__ == "__main__":

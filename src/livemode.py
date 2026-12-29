@@ -69,8 +69,15 @@ def fix_damage_word(text):
     return "%s %s DAMAGE %s" % (head, elem, tail) if elem else text
 
 
+_ONE = re.compile(r"^(\s*[+-])[iIlLhH|!](?=\d)")    # "+i8%" / "+h8%": the 1 read as a letter
+
+
 def fix_framed(text):
-    """Puts back the words a keyword frame garbles: damage types, and 'RARITY OF ITEMS' before FOUND."""
+    """Puts back the words a keyword frame garbles: damage types, and 'RARITY OF ITEMS' before FOUND.
+
+    Also a leading 1 read as a letter ("+i8% TO COLD RESISTANCE" -> "+18% ...").
+    """
+    text = _ONE.sub(r"\g<1>1", text)
     text = fix_damage_word(text)
     m = _FOUND.match(text.strip())
     if m and m.group(2) != "RARITY OF ITEMS":
@@ -100,7 +107,22 @@ def _class_of(text):
     cls = CLASS_NAMES.get(n)
     if not cls and len(n) >= 4:                     # ...or loses its first letter ("LASK")
         cls = next((v for k, v in CLASS_NAMES.items() if k[1:] == n), None)
+    if not cls and len(n) >= 5:                     # ...or misreads it on the gold header ("POOTS")
+        cls = next((v for k, v in CLASS_NAMES.items() if len(k) == len(n) and k[1:] == n[1:]), None)
     return cls, ilvl
+
+
+def _prefixed_class(text):
+    """'EZOMYTE BOOTS' (a unique's class line with a word in front) -> 'Boots', else None.
+
+    Base names look the same ("RUBY RING"), so the caller only uses this when no plain class
+    line follows.
+    """
+    n = re.sub(r"^[^A-Z]+", "", _norm(text))
+    first, _, rest = n.partition(" ")
+    if first.isalpha() and len(first) >= 4 and rest in CLASS_NAMES:
+        return CLASS_NAMES[rest]
+    return None
 
 
 def _flask_kind(names, body):
@@ -140,6 +162,12 @@ def find_tooltips(lines, exclude=None):
     tips, used = [], set()
     for i, anchor in enumerate(lines):
         cls, ilvl = _class_of(anchor["text"])
+        if not cls and id(anchor) not in used:
+            cls = _prefixed_class(anchor["text"])
+            below = [l for l in lines[i + 1:] if 0 < l["y"] - anchor["y"] <= 60
+                     and abs(_cx(l) - _cx(anchor)) <= 40]
+            if cls and any(_class_of(l["text"])[0] for l in below):
+                cls = None                              # "RUBY RING" is a base name: "RING" follows
         if not cls or id(anchor) in used:
             continue
         cx, lh = _cx(anchor), max(anchor["h"], 8)
@@ -180,6 +208,8 @@ def find_tooltips(lines, exclude=None):
                 break                                   # the last line: a stacked tooltip may follow
             if _EMPTY_PROP.match(text.upper()) or _FLAVOUR.search(_norm(text)):
                 continue
+            if text.endswith(".") and not re.search(r"\d", text):
+                continue                                # a unique's flavour text, not a mod
             fixed = fix_framed(text)
             body.append(l if fixed == text else dict(l, text=fixed))
         if cls == "Flasks":
@@ -505,8 +535,11 @@ def read_tooltip(lines, sample, exclude=None):
     return read_screen(lines, sample, None, exclude)["hovered"]
 
 
-# headings of the panels where your items are: bags, vendor, stash (and their search box)
-_PANEL = re.compile(r"^\W*I?NVENTOR|\bBUY OR SELL\b|^\W*BUYBACK\b|\bRESULTS? FOUND\b|^\W*STASH\b")
+# headings of the panels where your items are: bags, vendor, stash (and their search box), and
+# the controller's "Equip" / "Sell Item" buttons under a tooltip, which only your own items get
+# (inspect mode hides the headings)
+_PANEL = re.compile(r"^\W*I?NVENTOR|\bBUY OR SELL\b|^\W*BUYBACK\b|\bRESULTS? FOUND\b|^\W*STASH\b"
+                    r"|^\W*(\w\W+)?EQUIP\s*$|^\W*(\w\W+)?EQUIP\W+\w?\W*SELL ITEM\b|^\W*(\w\W+)?SELL ITEM\b")
 
 
 def inventory_open(lines, px, w, h, ocr, exclude=None):
@@ -549,8 +582,8 @@ def _columns(lines):
     return sorted((g for g in groups if len(g) >= 3), key=len, reverse=True)
 
 
-def second_look(lines, px, w, h, ocr, exclude=None, tries=3, cache=None):
-    """No tooltip found: re-read tooltip-like text enlarged 2x.
+def second_look(lines, px, w, h, ocr, exclude=None, tries=3, cache=None, scales=(2, 3)):
+    """No tooltip found: re-read tooltip-like text enlarged (2x, then 3x).
 
     Over a busy background (the equipment panel) OCR can miss a tooltip's small class and
     Requires lines, and without the class line nothing counts as a tooltip.
@@ -562,32 +595,34 @@ def second_look(lines, px, w, h, ocr, exclude=None, tries=3, cache=None):
         half = max(l["w"] for l in g) / 2.0 + 100
         cx = _cx(g[0])
         x0, x1 = max(0, int(cx - half)), min(w, int(cx + half))
-        y0, y1 = max(0, int(g[0]["y"]) - 40), min(h, int(g[-1]["y"] + g[-1]["h"]) + 60)
+        y0, y1 = max(0, int(g[0]["y"]) - 100), min(h, int(g[-1]["y"] + g[-1]["h"]) + 60)   # the name header
         if x1 - x0 < 20 or y1 - y0 < 20:
             continue
         sig = 0
         for y in range(y0, y1):
             sig = zlib.crc32(px[(y * w + x0) * 4:(y * w + x1) * 4], sig)
         key = ("look", x0, y0, x1, y1, sig)
+        rect = (x0, y0, x1, y1)
         if cache is not None and key in cache:
             got = cache[key]                            # this exact area was read before
             if got is None:
                 continue                                # ... and was no tooltip
-        else:
+            return repair([l for l in lines if not _inside(l, rect)] + got, px, w, h, ocr, cache=cache)
+        for k in scales:                                # 2x first; small gold-header text may need 3x
             rows = []
             for y in range(y0, y1):
                 row = px[(y * w + x0) * 4:(y * w + x1) * 4]
-                row = b"".join(row[i:i + 4] * 2 for i in range(0, len(row), 4))
-                rows += [row, row]
-            got = [dict(l, x=l["x"] / 2.0 + x0, y=l["y"] / 2.0 + y0, w=l["w"] / 2.0, h=l["h"] / 2.0)
-                   for l in ocr(b"".join(rows), (x1 - x0) * 2, (y1 - y0) * 2)]
-        rect = (x0, y0, x1, y1)
-        merged = [l for l in lines if not _inside(l, rect)] + got
-        found = find_tooltips(merged, exclude)
+                row = b"".join(row[i:i + 4] * k for i in range(0, len(row), 4))
+                rows += [row] * k
+            got = [dict(l, x=l["x"] / k + x0, y=l["y"] / k + y0, w=l["w"] / k, h=l["h"] / k)
+                   for l in ocr(b"".join(rows), (x1 - x0) * k, (y1 - y0) * k)]
+            merged = [l for l in lines if not _inside(l, rect)] + got
+            if find_tooltips(merged, exclude):
+                if cache is not None:
+                    cache[key] = got
+                return repair(merged, px, w, h, ocr, cache=cache)
         if cache is not None:
-            cache[key] = got if found else None
-        if found:
-            return repair(merged, px, w, h, ocr, cache=cache)
+            cache[key] = None
     return lines
 
 
